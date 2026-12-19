@@ -7,12 +7,13 @@
 // one PNG per profile (WebGL | WebGPU | difference) plus report.json and report.md.
 //
 // Environment: TEST_URL (use a running server), browser selection as in tests/launch.mjs, COMPARE_SIZE (default 900), COMPARE_ANGLE (default 22),
-// COMPARE_PALETTE (default 1), COMPARE_GLOW=0 (disable bloom on both), COMPARE_MAX_DIFF (fail when the mean difference exceeds this).
+// COMPARE_PALETTE (default 1), COMPARE_GLOW=0, COMPARE_MAX_DIFF and COMPARE_MIN_IOU.
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { launch } from "./launch.mjs";
 import { preview } from "vite";
 import { createCatalog } from "../scripts/catalog.mjs";
+import { checkFrame, selectProfiles } from "./parity.mjs";
 
 const dir = "test-results/compare";
 await mkdir(dir, { recursive: true });
@@ -22,8 +23,11 @@ const options = {
     glow: process.env.COMPARE_GLOW !== "0",
 };
 const models = createCatalog().models;
-const wanted = process.argv.slice(2);
-const ids = Object.keys(models).filter(id => !wanted.length || wanted.some(w => w.toLowerCase() === id.toLowerCase()));
+const ids = selectProfiles(Object.keys(models), process.argv.slice(2));
+const maxDiff = Number(process.env.COMPARE_MAX_DIFF ?? 255);
+const minIoU = Number(process.env.COMPARE_MIN_IOU ?? 0);
+if (!(maxDiff >= 0 && maxDiff <= 255 && minIoU >= 0 && minIoU <= 1))
+    throw new Error("Invalid COMPARE_MAX_DIFF or COMPARE_MIN_IOU");
 
 const server = process.env.TEST_URL ? null : await preview({
     logLevel: "error", preview: { host: "127.0.0.1", port: 0, open: false },
@@ -37,13 +41,19 @@ async function grab(url, ready) {
     const errors = [];
     page.on("pageerror", e => errors.push(e.message));
     page.on("console", m => { if (m.type() === "error") errors.push(m.text().slice(0, 300)); });
-    await page.goto(url.href, { waitUntil: "domcontentloaded" });
-    await page.waitForFunction(ready);
-    await page.waitForFunction(() => typeof window.__capture === "function");
-    const png = await page.evaluate(o => window.__capture(o), options);
-    await page.close();
-    if (errors.length) console.warn(url.pathname, errors.slice(0, 3));
-    return png;
+    try {
+        await page.goto(url.href, { waitUntil: "domcontentloaded" });
+        await page.waitForFunction(ready);
+        const error = await page.getAttribute("body", "data-error");
+        if (error) throw new Error(`WebGPU unavailable: ${error}`);
+        if (errors.length) throw new Error(errors.join("\n"));
+        await page.waitForFunction(() => typeof window.__capture === "function");
+        const png = await page.evaluate(o => window.__capture(o), options);
+        if (errors.length) throw new Error(errors.join("\n"));
+        return png;
+    } finally {
+        await page.close();
+    }
 }
 
 // Runs in a blank page: decode both captures, compute metrics, compose the report image.
@@ -51,7 +61,8 @@ async function analyse(page, a, b) {
     return page.evaluate(async ([a, b]) => {
         const load = async url => createImageBitmap(await (await fetch(url)).blob());
         const [ia, ib] = await Promise.all([load(a), load(b)]);
-        const w = Math.min(ia.width, ib.width), h = Math.min(ia.height, ib.height);
+        if (ia.width !== ib.width || ia.height !== ib.height) throw new Error("Capture dimensions differ");
+        const w = ia.width, h = ia.height;
         const read = img => {
             const ctx = new OffscreenCanvas(w, h).getContext("2d");
             ctx.drawImage(img, 0, 0, w, h);
@@ -108,6 +119,7 @@ async function analyse(page, a, b) {
         return {
             image: btoa(binary),
             metrics: {
+                overlap: inter / (w * h),
                 iou: inter / Math.max(1, union), onlyWebGL: onlyA / Math.max(1, union), onlyWebGPU: onlyB / Math.max(1, union),
                 meanDiff: sum / Math.max(1, n), over24: big / Math.max(1, n),
                 lumWebGL: la / Math.max(1, n), lumWebGPU: lb / Math.max(1, n),
@@ -116,7 +128,7 @@ async function analyse(page, a, b) {
     }, [a, b]);
 }
 
-const report = { size, ...options, date: new Date().toISOString(), profiles: {} };
+const report = { size, ...options, maxDiff, minIoU, date: new Date().toISOString(), profiles: {} };
 let failed = false;
 try {
     const scratch = await browser.newPage();
@@ -140,7 +152,12 @@ try {
         const f = x => x.toFixed(3);
         console.log(`${id.padEnd(12)} IoU ${f(metrics.iou)}  mean Δ ${metrics.meanDiff.toFixed(2)}  ` +
             `>24 ${(metrics.over24 * 100).toFixed(1)}%  luminance ${metrics.lumWebGL.toFixed(1)} → ${metrics.lumWebGPU.toFixed(1)}`);
-        if (process.env.COMPARE_MAX_DIFF && metrics.meanDiff > Number(process.env.COMPARE_MAX_DIFF)) failed = true;
+        const issue = checkFrame(metrics, maxDiff, minIoU);
+        if (issue) {
+            failed = true;
+            metrics.issue = issue;
+            console.error(`${id}: ${issue}`);
+        }
     }
 } finally {
     await browser.close();
@@ -156,6 +173,6 @@ await writeFile(join(dir, "report.md"), [
     "|---|---|---|---|---|---|", ...rows, "",
 ].join("\n"));
 if (failed) {
-    console.error(`Mean difference exceeded COMPARE_MAX_DIFF=${process.env.COMPARE_MAX_DIFF}`);
+    console.error("Parity check failed. See test-results/compare/report.json");
     process.exitCode = 1;
 }
