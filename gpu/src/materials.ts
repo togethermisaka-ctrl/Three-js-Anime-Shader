@@ -197,8 +197,15 @@ function ink(spec: MaterialSpec, maps: Textures, u: Uniforms, hasColor: boolean)
     mat.vertexNode = cameraProjectionMatrix.mul(vec4(position, 1));
     const base = texture(maps.get(spec.base, "color"), uv()).rgb;
     const tint = line.color ? vec3(...line.color) : black;
+    // The reference shades outlines with the surface lighting (no rim, no texture detail).
+    const n = normalViewGeometry;
+    const light = lighting.shadeSurface({
+        rgb: white, n, v: view, l: u.light, direct: lighting.diffuseBand({ nl: dot(n, u.light).max(0), occlusion: 1 }),
+        rim: 0, lightTint: u.lightTint, shadowTint: u.shadowTint, ambientTint: u.ambientTint, rimTint: u.rimTint,
+        strength: u.strength, invRough: 1, metal: 0, cap: vec4(1), brightness: 1,
+    });
     const rgb = outline.outlineColor({ base, ink: line.tint ? tint.mul(base) : tint,
-        burn: spec.kind === "hair" ? 0 : 1, blend: line.color ? line.blend : 0 });
+        burn: line.burn, blend: line.color ? line.blend : 0, light });
     const mask = line.mask && texture(maps.get(line.mask), uv()).r;
     const cutout = spec.visibility && texture(maps.get(spec.visibility), uv()).g;
     mat.fragmentNode = Fn(() => {

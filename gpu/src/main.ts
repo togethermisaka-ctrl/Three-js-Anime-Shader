@@ -15,6 +15,9 @@ const outfit = get<HTMLSelectElement>("outfit");
 const view = get<HTMLSelectElement>("view");
 const switches = ["rotating", "overlay", "shadows"] as const;
 const params = new URLSearchParams(location.search);
+// ?capture shows only the canvas with the WebGL framing, for tests/compare.mjs.
+const capture = params.has("capture");
+if (capture) document.body.dataset.capture = "";
 let current = initialProfile(params);
 let studio: Studio;
 let fatal = false;
@@ -224,6 +227,10 @@ async function startStudio() {
     if (!navigator.gpu) throw new Error("WebGPU is not available");
     const { Studio } = await import("./renderer");
     studio = await Studio.create(stage, fail);
+    if (capture) {
+        studio.reference = true;
+        (window as unknown as { __capture: Studio["capture"] }).__capture = options => studio.capture(options);
+    }
     Object.assign(studio.settings, start);
     setupViewport();
     displaySettings();

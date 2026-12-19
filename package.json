@@ -15,7 +15,8 @@
     "preview": "vite preview",
     "typecheck": "tsc -p gpu",
     "test": "node --test tests/*.test.mjs",
-    "test:browser": "node tests/browser.mjs"
+    "test:browser": "node tests/browser.mjs",
+    "compare": "node tests/compare.mjs"
   },
   "keywords": [],
   "author": "Zane Atega",

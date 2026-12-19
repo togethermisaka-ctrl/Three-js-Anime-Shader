@@ -46,7 +46,7 @@ export const lighting = tslExports(lightingSource)("diffuseBand", "shadeSurface"
 };
 export const outline = tslExports(outlineSource)("outlinePosition", "outlineColor") as unknown as {
     outlinePosition(args: { p: Node<"vec3">; n: Node<"vec3">; width: Node<"float"> | number; minimum: Node<"float"> | number; weight: Node<"float"> | number; scale: Node<"float"> | number; baseline: Node<"float"> | number }): Node<"vec3">;
-    outlineColor(args: { base: Node<"vec3">; ink: Node<"vec3">; blend: Node<"float"> | number; burn: Node<"float"> | number }): Node<"vec3">;
+    outlineColor(args: { base: Node<"vec3">; ink: Node<"vec3">; blend: Node<"float"> | number; burn: Node<"float"> | number; light: Node<"vec3"> }): Node<"vec3">;
 };
 export const special = tslExports(specialSource)("starField", "hairSparkle") as unknown as {
     starField(args: { rgb: Node<"vec3">; noise: Node<"vec3">; spark: Node<"float"> | number; mask: Node<"float"> | number; facing: Node<"float"> | number; red: Node<"float"> | number }): Node<"vec3">;

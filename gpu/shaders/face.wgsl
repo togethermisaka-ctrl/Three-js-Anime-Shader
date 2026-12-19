@@ -1,6 +1,8 @@
+// Side of the face that receives light. Only the screen-plane part of the light counts,
+// as in the WebGL reference, so a light near the camera keeps the whole face lit.
 fn rightDotLight(n: vec3f, l: vec3f) -> f32 {
-    let right = vec3f(n.z, 0.0, -n.x);
-    return clamp(dot(right, l) * inverseSqrt(max(dot(right, right), 1e-6)), -1.0, 1.0);
+    let right = vec3f(n.z, 0.0, -n.x) * inverseSqrt(max(n.x * n.x + n.z * n.z, 1e-6));
+    return clamp(dot(right.xy, l.xy), -1.0, 1.0);
 }
 
 export fn faceCoords(st: vec2f, n: vec3f, l: vec3f) -> vec2f {

@@ -240,7 +240,15 @@ async function testLegacy() {
 }
 
 try {
-    browser = await chromium.launch({ headless: true, channel: process.env.BROWSER_CHANNEL || "chrome" });
+    // BROWSER_PATH runs a specific Chromium build. Headless CI machines without a GPU
+    // need --enable-unsafe-webgpu, which exposes the SwiftShader fallback adapter.
+    const executablePath = process.env.BROWSER_PATH;
+    const args = (process.env.BROWSER_ARGS ?? (executablePath ? "--enable-unsafe-webgpu" : ""))
+        .split(/\s+/).filter(Boolean);
+    browser = await chromium.launch({
+        headless: true, args,
+        ...(executablePath ? { executablePath } : { channel: process.env.BROWSER_CHANNEL || "chrome" }),
+    });
     await testStudio();
     await testFallback();
     await testLegacy();

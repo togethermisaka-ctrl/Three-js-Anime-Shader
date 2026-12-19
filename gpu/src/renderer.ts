@@ -28,6 +28,9 @@ export class Studio {
     onAngle?: (angle: number) => void;
     onStats?: (fps: number) => void;
 
+    /** Use the WebGL viewer's framing, for side-by-side parity captures. */
+    reference = false;
+
     static async create(canvas: HTMLCanvasElement, onError: (error: unknown) => void) {
         // vgpu owns the single native device. Three keeps its scene graph and issues all passes on it.
         const gpu = await init({ label: "Anime Shader" });
@@ -86,7 +89,7 @@ export class Studio {
         this.controls.minDistance = character.distance * 0.25;
         this.controls.maxDistance = character.distance * 5;
         this.controls.target.copy(character.target);
-        this.camera.position.copy(character.cameraPosition);
+        this.camera.position.copy(this.reference ? character.referencePosition : character.cameraPosition);
         this.controls.update();
         this.controls.saveState();
         this.sync();
@@ -110,6 +113,20 @@ export class Studio {
         return new Promise<Blob>((resolve, reject) => {
             this.canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error("无法导出画面")), "image/png");
         });
+    }
+
+    /** Render one deterministic frame (first animation frame, fixed effect time) and read it back. */
+    capture(options: { angle?: number; palette?: number; time?: number; glow?: boolean } = {}) {
+        const c = this.character;
+        if (!c) throw new Error("No character loaded");
+        Object.assign(this.settings, { playing: false, rotating: false, angle: options.angle ?? this.settings.angle,
+            palette: options.palette ?? this.settings.palette, glow: options.glow === false ? 0 : this.settings.glow });
+        this.sync();
+        c.reset();
+        this.draw(0);
+        this.uniforms.time.value = options.time ?? 10;
+        this.draw(0);
+        return this.canvas.toDataURL("image/png");
     }
 
     zoom(factor: number) {

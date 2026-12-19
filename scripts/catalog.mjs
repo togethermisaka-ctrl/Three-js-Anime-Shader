@@ -50,6 +50,7 @@ export function createCatalog() {
                 mask: char.isMmd && part === "Face" ? optional("Face/Face_OutlineMask.png") : optional(tex + "_OutlineMask.png"),
                 weight: char.isMmd ? (mmdWidths[part] ?? 0.25) : part === "Taiyangguan" ? 0.298 : undefined,
                 blend: part === "Bangs" ? char.bangsOutlineColorsBlend : 0.5,
+                burn: kind === "hair" ? char.outlineHairBurnStrength : 1,
             },
         };
         if (kind === "body") {
@@ -120,6 +121,7 @@ export function createCatalog() {
             models[skin?.folder ?? id] = {
                 model: id, character: id.split("_")[0], materials, camOffset: c.camOffset, target: c.controlsOffset,
                 headAxis: c.headRotAxisUpDown, headOffset: c.headOffsetY, forward: c.headForward,
+                headSide: c.headRotAxis, framing: c.studioFraming,
                 headwear: c.uniforms?.Bangs?.maxRayDistance?.value ?? 0,
             };
         }

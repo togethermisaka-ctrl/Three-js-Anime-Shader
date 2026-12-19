@@ -24,6 +24,8 @@ const defaults = { // -Z Forward, Y Up
     camDistMult: 1,
     camOffset: { x: 0, y: 0, z: 0 },
     controlsOffset: { x: 0, y: 0, z: 0 },
+    // WebGPU workbench only: camera distance relative to the WebGL framing, leaving room for the panels.
+    studioFraming: 1.19,
 
     hitboxRot: {}
 };
@@ -187,6 +189,7 @@ export const chars = {
         hairAnimSource: "body",
         camDistMult: 1.1,
         camOffset: { x: -15, y: 0, z: 0 },
+        studioFraming: 1.31, // Headwear
         hitboxOffset: { x: 0.5, y: -1, z: -3.5 },
 
         msg: "Go on, tap me.",

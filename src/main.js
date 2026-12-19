@@ -35,6 +35,7 @@ import {
     updateEyeOverlay,
 } from "./helpers/see-through-bangs.js";
 import { setVoiceCallback, customToggleLayers, toggleLayers } from "./helpers/toggle-layers.js";
+import { installCapture } from "./capture.js";
 document.body.style.setProperty("--spinner", Math.max(1.13, (1.13 / 1358) * window.innerWidth));
 export const viewer = {
     FOLLOW_MOUSE_LERP: 0.15,
@@ -586,6 +587,7 @@ export const viewer = {
     clock: new THREE.Clock(),
     animate() {
         requestAnimationFrame(this.animate);
+        if (this.capture) return;
         if (this.isSmthLoading) {
             const c = performance.now();
             if (c - this.lastLoadingFrame < 1e3 / this.LOADING_FPS_CAP) return;
@@ -704,6 +706,7 @@ export const viewer = {
         }
     },
 };
+if (new URLSearchParams(location.search).has("capture")) installCapture(viewer);
 viewer.init().catch((error) => {
     clearInterval(viewer.loadingInterval);
     console.error(error);

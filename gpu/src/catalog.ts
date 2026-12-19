@@ -41,6 +41,8 @@ export interface MaterialSpec {
         weight?: number;
         mask?: string;
         blend: number;
+        /** Colour-burn strength applied to the base colour. */
+        burn: number;
     };
     hairMask?: string;
     shadow?: [number, number, number, number];
@@ -78,6 +80,9 @@ export interface Profile {
     headAxis: keyof Point;
     headOffset: number;
     forward: keyof Point;
+    /** Head axis used for the side-to-side turn; its view component hides the see-through eyes from above. */
+    headSide: keyof Point;
+    framing: number;
     headwear: number;
 }
 

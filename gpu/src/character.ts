@@ -37,9 +37,10 @@ export async function loadCharacter(profile: Profile, targets: Targets, u: Unifo
     root.updateMatrixWorld(true);
     const anchor = neck.getWorldPosition(new Vector3());
     const target = anchor.clone().add(profile.target);
-    const cameraPosition = new Vector3(anchor.x, anchor.y, distance).add(profile.camOffset);
+    // The reference framing matches the WebGL viewer, which uses the whole window.
+    const referencePosition = new Vector3(anchor.x, anchor.y, distance).add(profile.camOffset);
     // Leave room around the hair and headwear when the canvas is embedded in the studio.
-    cameraPosition.lerpVectors(target, cameraPosition, profile.character === "Augusta" ? 1.31 : 1.19);
+    const cameraPosition = new Vector3().lerpVectors(target, referencePosition, profile.framing);
     const direction = new Vector3();
 
     const materials = makeMaterials(profile, maps, targets, u, geometry.hasAttribute("color"));
@@ -71,7 +72,7 @@ export async function loadCharacter(profile: Profile, targets: Targets, u: Unifo
     }
 
     return {
-        profile, root, mesh, lines, materials, cameraPosition, target,
+        profile, root, mesh, lines, materials, cameraPosition, referencePosition, target,
         triangles: (geometry.index?.count ?? geometry.attributes.position.count) / 3,
         distance: cameraPosition.distanceTo(target),
         clips: gltf.animations.length,
@@ -79,7 +80,15 @@ export async function loadCharacter(profile: Profile, targets: Targets, u: Unifo
             if (dt) mixer.update(dt);
             root.updateMatrixWorld(true);
             head.worldToLocal(direction.copy(camera)).normalize();
-            return MathUtils.smoothstep(direction[profile.forward], 0.24, 0.85);
+            // Matches the WebGL viewer: fade out when the head turns away or the camera looks from above.
+            return MathUtils.smoothstep(direction[profile.forward], 0.24, 0.85) *
+                (1 - MathUtils.smoothstep(direction[profile.headSide], 0.15, 0.55));
+        },
+        /** Return to the first frame of the clips. */
+        reset() {
+            mixer.setTime(0);
+            head.quaternion.identity();
+            head.rotation[profile.headAxis] = profile.headOffset;
         },
         choose(pass: MeshBasicNodeMaterial[], showLines = false) {
             mesh.material = pass;

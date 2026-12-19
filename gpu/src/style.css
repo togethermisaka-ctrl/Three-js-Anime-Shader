@@ -222,3 +222,8 @@ footer svg { width: 15px; }
 @media (prefers-reduced-motion: reduce) {
     * { transition: none !important; }
 }
+
+/* Parity captures (?capture): the canvas covers the window, like the WebGL viewer. */
+body[data-capture] .appbar, body[data-capture] #inspector, body[data-capture] #viewport > :not(canvas) { display: none !important; }
+body[data-capture] #viewport { position: fixed; inset: 0; background: none; }
+body[data-capture] #viewport::before { display: none; }
