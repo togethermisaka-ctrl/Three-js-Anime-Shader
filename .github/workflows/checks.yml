@@ -32,7 +32,8 @@ jobs:
           restore-keys: generated-
       # WGSL validation runs Dawn in Node and needs a Vulkan driver: Mesa's software one.
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers
-      - run: npm run check:shaders
+      # Regenerate with validation; the committed bindings must match.
+      - run: npm run shaders -- --validate && git diff --exit-code gpu/src/bindings.ts
       - run: npm run typecheck
       - run: npm test
       - run: npm run build

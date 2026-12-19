@@ -71,6 +71,9 @@ bloom on her bright metal and crest, plus the bracers.
 - CI: `.github/workflows/checks.yml` runs shader check, typecheck, unit tests, build, the browser
   test and the parity compare (installed Chrome + SwiftShader, `COMPARE_MAX_DIFF=7`) on every
   push and uploads the compare images.
+- World matrices are updated once per frame (`scene.matrixWorldAutoUpdate = false`; the
+  character updates its own root) instead of once per render call, i.e. five skeleton
+  traversals per frame become one. Compare output is unchanged.
 - The eyes overlay pass is skipped while its weight is 0 (eyes hidden or overlay off): one of
   five scene passes less in those frames.
 - Tests: props in the catalog, prop GLB contents, prop textures on disk, the shared rule table
@@ -215,9 +218,10 @@ Highest value first.
 - [ ] Performance: measure on a discrete GPU and on mobile (SwiftShader numbers are not meaningful).
       Ideas: merge the bangs and hat depth passes into one RG target with MIN blending; render
       the depth-only passes at reduced resolution. (Skipping the hidden eyes pass is done.)
-- [ ] Shader modularization, step 2: split `face`, `hair`, `depth` into feature modules
-      (face SDF, eye parallax, hair bands, rim, screen-space shadows) under `gpu/shaders/features/`,
-      now that shared library modules link correctly.
+- [ ] Shader modularization, step 2: the WGSL modules are already one feature each and short
+      (≤ 80 lines), so splitting them further is not worth it. The next step is the TSL graph in
+      `gpu/src/materials.ts`: one builder per material kind (face, hair, body, fx) instead of one
+      function with branches.
 - [ ] Generic models: optional per-material hints (face / hair / skin by material name or glTF
       extras) to enable SDF faces and hair bands when a model provides the textures; Draco and
       KTX2 decoders; a framing heuristic for non-humanoid models.
