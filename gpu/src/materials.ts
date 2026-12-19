@@ -213,7 +213,7 @@ function ink(spec: MaterialSpec, maps: Textures, u: Uniforms, hasColor: boolean)
     const weight = line.weight ?? (hasColor ? attribute("color", "vec3").g : 0.25);
     const position = outline.outlinePosition({
         p: modelViewMatrix.mul(vec4(positionLocal, 1)).xyz, n: modelNormalMatrix.mul(normalLocal).normalize(),
-        weight, width: line.width, minimum: line.min, scale: u.outline, baseline: u.distance.mul(0.5),
+        weight, width: line.width, minimum: line.min, scale: u.outline, baseline: u.outlineBaseline,
     });
     mat.vertexNode = cameraProjectionMatrix.mul(vec4(position, 1));
     const base = texture(maps.get(spec.base, "color"), uv()).rgb;

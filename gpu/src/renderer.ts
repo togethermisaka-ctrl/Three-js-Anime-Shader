@@ -98,6 +98,7 @@ export class Studio {
         this.scene.add(character.root);
         this.uniforms.time.value = 0;
         this.uniforms.distance.value = character.distance;
+        this.uniforms.outlineBaseline.value = character.outlineBaseline;
         this.controls.minDistance = character.distance * 0.25;
         this.controls.maxDistance = character.distance * 5;
         this.controls.target.copy(character.target);

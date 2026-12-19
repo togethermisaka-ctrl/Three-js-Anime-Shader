@@ -23,6 +23,8 @@ export function createUniforms() {
         time: uniform(0),
         eyes: uniform(1),
         distance: uniform(100),
+        /** Depth at which outlines have their base width (half the reference camera's depth of the model origin, as in WebGL). */
+        outlineBaseline: uniform(50),
     };
     const color = new Color();
     function sync(settings: Settings) {

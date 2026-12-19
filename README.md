@@ -113,8 +113,14 @@ npm run test:browser   # end-to-end in Chrome (WebGPU, fallback, WebGL)
 npm run compare        # WebGL vs WebGPU parity report in test-results/compare/
 ```
 
-On a machine without a GPU, set `BROWSER_PATH` to a Chromium binary. The tests then add the
-SwiftShader flags from `tests/launch.mjs`, which let headless Chromium present WebGPU canvases.
+On a machine without a GPU, set `BROWSER_PATH` to a Chromium binary (or `HEADLESS_GPU=swiftshader`
+with an installed Chrome). The tests then add the SwiftShader flags from `tests/launch.mjs`, which
+let headless Chromium present WebGPU canvases. `.github/workflows/checks.yml` runs all of the above
+on every push, and fails when any profile's mean parity difference exceeds 7/255.
+
+Shared configuration lives in `src/config/`: characters (`chars.js`), per-part material
+exceptions read by both renderers (`materials.js`), props (`props.js`) and the butterfly's
+material parameters (`butterfly.js`).
 
 Current progress and remaining work are listed in [PROGRESS.md](PROGRESS.md).
 

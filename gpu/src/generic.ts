@@ -69,7 +69,7 @@ function ink(src: MeshStandardMaterial, u: Uniforms) {
     mat.side = BackSide;
     const position = outline.outlinePosition({
         p: modelViewMatrix.mul(vec4(positionLocal, 1)).xyz, n: modelNormalMatrix.mul(normalLocal).normalize(),
-        weight: OUTLINE_WEIGHT, width: OUTLINE_WIDTH, minimum: 0, scale: u.outline, baseline: u.distance.mul(0.5),
+        weight: OUTLINE_WEIGHT, width: OUTLINE_WIDTH, minimum: 0, scale: u.outline, baseline: u.outlineBaseline,
     });
     mat.vertexNode = cameraProjectionMatrix.mul(vec4(position, 1));
     const base = sample(src.map, vec4(1)).rgb.mul(uniform(src.color));
@@ -178,7 +178,7 @@ export async function loadGeneric(source: ArrayBuffer | string, name: string, ta
     choose("color");
 
     return {
-        root, cameraPosition, referencePosition: cameraPosition.clone(), target, distance,
+        root, cameraPosition, referencePosition: cameraPosition.clone(), target, distance, outlineBaseline: distance * 0.5,
         passes: new Set<Pass>(), triangles, materialCount: sources.size, clips: gltf.animations.length,
         update(dt: number) {
             if (dt) mixer.update(dt);

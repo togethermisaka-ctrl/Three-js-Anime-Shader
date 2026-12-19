@@ -20,6 +20,8 @@ export interface Character {
     referencePosition: Vector3;
     target: Vector3;
     distance: number;
+    /** View depth where outlines have their base width. */
+    outlineBaseline: number;
     triangles: number;
     materialCount: number;
     clips: number;
@@ -101,6 +103,9 @@ export async function loadCharacter(profile: Profile, targets: Targets, u: Unifo
         materialCount: profile.materials.length,
         triangles: (geometry.index?.count ?? geometry.attributes.position.count) / 3,
         distance: cameraPosition.distanceTo(target),
+        // WebGL: half the depth of the mesh origin seen from its initial (reference) camera.
+        outlineBaseline: 0.5 * mesh.getWorldPosition(new Vector3()).sub(referencePosition)
+            .dot(target.clone().sub(referencePosition).normalize()),
         clips: gltf.animations.length,
         update(dt: number, camera: Vector3) {
             if (dt) mixer.update(dt);

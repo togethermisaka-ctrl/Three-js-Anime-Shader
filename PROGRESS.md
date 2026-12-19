@@ -38,17 +38,18 @@ Current numbers (600 px, light 22°, day palette, bloom on; deterministic, repea
 
 | Profile | IoU | Mean Δ | Δ>24 | Luminance WebGL → WebGPU |
 |---|---|---|---|---|
-| Iuno | 0.997 | 2.36 | 2.2% | 107.6 → 107.4 |
-| Galbrena | 0.994 | 1.49 | 1.3% | 92.0 → 92.3 |
-| Galbrena-2 | 0.995 | 1.68 | 1.7% | 134.1 → 134.4 |
-| Denia | 0.993 | 2.52 | 2.7% | 129.2 → 130.3 |
-| Denia_2 | 0.992 | 2.64 | 2.7% | 107.3 → 108.1 |
-| Denia_3 | 0.995 | 1.55 | 1.9% | 136.5 → 137.0 |
-| Denia_4 | 0.992 | 2.16 | 2.6% | 142.3 → 143.3 |
-| Augusta | 0.995 | 5.61 | 4.8% | 112.2 → 114.1 |
-| Shorekeeper | 0.997 | 1.53 | 1.3% | 129.7 → 129.7 |
+| Iuno | 0.997 | 2.32 | 2.1% | 107.6 → 107.3 |
+| Galbrena | 0.994 | 1.40 | 1.2% | 92.0 → 92.2 |
+| Galbrena-2 | 0.996 | 1.60 | 1.6% | 134.1 → 134.3 |
+| Denia | 0.994 | 2.27 | 2.4% | 129.2 → 129.8 |
+| Denia_2 | 0.992 | 2.53 | 2.6% | 107.3 → 107.9 |
+| Denia_3 | 0.997 | 1.37 | 1.7% | 136.5 → 136.7 |
+| Denia_4 | 0.992 | 2.12 | 2.5% | 142.3 → 143.2 |
+| Augusta | 0.996 | 5.38 | 4.4% | 112.2 → 113.6 |
+| Shorekeeper | 0.997 | 1.50 | 1.3% | 129.7 → 129.7 |
 
-Augusta's remainder is mostly her cream metal plates (lighter in WebGL) and the bracers.
+Augusta's remainder: with bloom off her plates match within a few levels, so most of it is
+bloom on her bright metal and crest, plus the bracers.
 
 ### Other changes in this batch
 
@@ -62,6 +63,14 @@ Augusta's remainder is mostly her cream metal plates (lighter in WebGL) and the 
   `ApplyMats.js` are gone. Raw WebGL captures of all nine profiles are pixel-identical before and
   after this change and the butterfly refactor. Exceptions that need extra textures or passes
   (Denia FX and milky way, visibility masks, Shorekeeper's up-depth pass) stay in `ApplyMats.js`.
+- Outline width baseline: WebGL scales outlines by the view depth relative to half the depth of
+  the mesh origin seen from its initial camera (`outlineBaseDistance`). The workbench used half
+  the distance of its framed studio camera (×1.19, Augusta ×1.31), so outlines were 16–24 %
+  thinner. `Character.outlineBaseline` now uses the reference camera; the value equals WebGL's
+  (Augusta 47.581, Denia 46.019). Mean Δ fell on every profile (Augusta 5.61 → 5.38).
+- CI: `.github/workflows/checks.yml` runs shader check, typecheck, unit tests, build, the browser
+  test and the parity compare (installed Chrome + SwiftShader, `COMPARE_MAX_DIFF=7`) on every
+  push and uploads the compare images.
 - The eyes overlay pass is skipped while its weight is 0 (eyes hidden or overlay off): one of
   five scene passes less in those frames.
 - Tests: props in the catalog, prop GLB contents, prop textures on disk, the shared rule table
@@ -201,8 +210,8 @@ Highest value first.
 
 - [ ] Layer toggles (`toggleableLayers`, `customToggleLayers`) in the workbench, including the
       butterfly's hide/offset stages for Shorekeeper.
-- [ ] Augusta (Δ 5.6): the cream metal plates render darker and more saturated than in WebGL; trace
-      the metal/FTM path for `Up`/`Cloth` with the debug views.
+- [ ] Augusta (Δ 5.4, 5.5 without bloom): compare bloom on her crest and metal, and the bracer
+      seams (WebGL shows bright gaps there).
 - [ ] Performance: measure on a discrete GPU and on mobile (SwiftShader numbers are not meaningful).
       Ideas: merge the bangs and hat depth passes into one RG target with MIN blending; render
       the depth-only passes at reduced resolution. (Skipping the hidden eyes pass is done.)
@@ -217,8 +226,8 @@ Highest value first.
 - [ ] Denia's chest "black hole" effect is a TODO in both renderers (`shaders/blackHole.glsl`).
 - [ ] Confirm redistribution terms for the original shader code and the game-derived assets
       before any public reuse beyond this fork.
-- [ ] Keep the WebGL page as the visual reference until the workbench passes `npm run compare`
-      with a threshold (`COMPARE_MAX_DIFF`) in CI.
+- [ ] Keep the WebGL page as the visual reference; tighten `COMPARE_MAX_DIFF` in CI (7 today)
+      as Augusta improves.
 
 ## Out of scope for now
 

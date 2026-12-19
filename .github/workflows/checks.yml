@@ -1,0 +1,48 @@
+# Static checks, unit tests and the build, then both browser suites on SwiftShader WebGPU
+# (no GPU needed): the workbench/viewer smoke test and the WebGL ↔ WebGPU parity compare.
+name: checks
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      # Installed Chrome with the SwiftShader Vulkan flags from tests/launch.mjs.
+      BROWSER_CHANNEL: chrome
+      HEADLESS_GPU: swiftshader
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # Compiled GLBs; scripts/models.mjs rebuilds any entry whose inputs changed.
+      - uses: actions/cache@v4
+        with:
+          path: .generated
+          key: generated-${{ hashFiles('scripts/models.mjs', 'src/config/chars.js', 'src/config/props.js') }}
+          restore-keys: generated-
+      - run: npm run check:shaders
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - run: npm run test:browser
+      - name: Parity (fails above a mean difference of 7/255 on any profile)
+        run: npm run compare
+        env:
+          COMPARE_SIZE: 600
+          COMPARE_MAX_DIFF: 7
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: compare
+          path: test-results/compare
+          if-no-files-found: ignore
