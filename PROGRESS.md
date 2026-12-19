@@ -151,6 +151,9 @@ Augusta's remaining difference sat in hair bands and metal plates, which the noi
   subfolders (`common/math.wgsl`, `common/tone.wgsl`) can be shared freely. A unit test checks
   the bundle declares each function once and the bindings are current.
 - The Vite WGSL loader plugin is no longer needed at runtime.
+- vgpu's mangling prefix is a hash of each module's absolute path, so bindings generated in
+  two checkouts differed (found by CI). The linker renames prefixes after the module path
+  inside `gpu/shaders` (`_vgsl_common_math__…`); output is now identical on every machine.
 
 ### Generic glTF/GLB models (WebGPU only)
 

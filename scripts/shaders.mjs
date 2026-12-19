@@ -11,7 +11,7 @@
 // declare shared helpers twice in a material that calls both. Linking all entry modules into
 // one deduplicated source avoids that.
 import { readdir, readFile, writeFile } from "node:fs/promises";
-import { resolve } from "node:path";
+import { relative, resolve } from "node:path";
 import { resolveShader } from "@vgpu/wgsl/runtime";
 
 const types = {
@@ -48,12 +48,28 @@ function declarations(wgsl) {
 const compact = text => text.split("\n").map(line => line.trim()).filter(Boolean).join("\n");
 
 const validate = process.argv.includes("--validate");
+
+// vgpu prefixes each module's declarations with a hash of its absolute path, which differs
+// between checkouts. Rename the prefixes after the module's path inside gpu/shaders so the
+// generated bindings are the same on every machine.
+function portable(resolved) {
+    const names = new Map(resolved.ast.modules.map(m => [m.hash8,
+        relative(resolve("gpu/shaders"), m.path).replaceAll("\\", "/").replace(/\.wgsl$/, "").replace(/\W/g, "_")]));
+    const rename = text => text.replace(/_vgsl_([0-9a-f]{8})__/g, (match, hash) => {
+        if (!names.has(hash)) throw new Error(`Unknown vgpu module prefix ${match}`);
+        return `_vgsl_${names.get(hash)}__`;
+    });
+    return {
+        ...resolved, wgsl: rename(resolved.wgsl),
+        functionExports: resolved.functionExports.map(f => ({ ...f, resolvedName: rename(f.resolvedName) })),
+    };
+}
 const linked = new Map();
 const functionExports = [];
 const modules = [];
 for (const file of (await readdir("gpu/shaders")).filter(name => name.endsWith(".wgsl")).sort()) {
     const module = file.slice(0, -5);
-    const resolved = await resolveShader({ entry: resolve("gpu/shaders", file), validate: validate ? "require" : false });
+    const resolved = portable(await resolveShader({ entry: resolve("gpu/shaders", file), validate: validate ? "require" : false }));
     if (resolved.diagnostics.some(d => d.severity === "error")) throw new Error(JSON.stringify(resolved.diagnostics));
     for (const { name, text } of declarations(resolved.wgsl)) {
         const previous = linked.get(name);
