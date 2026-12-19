@@ -11,7 +11,13 @@ import { createUniforms } from "./uniforms";
 import { defaults } from "./settings";
 
 export class Studio {
-    private readonly scene = new Scene();
+    private readonly scene = (() => {
+        // Character.update() refreshes the model's world matrices once per frame. Without this,
+        // every render() call (five passes) would traverse the skeleton again.
+        const scene = new Scene();
+        scene.matrixWorldAutoUpdate = false;
+        return scene;
+    })();
     private readonly camera = new PerspectiveCamera(catalog.fov, 1, 0.1, 1000);
     private readonly targets = new Targets();
     private readonly uniforms = createUniforms();

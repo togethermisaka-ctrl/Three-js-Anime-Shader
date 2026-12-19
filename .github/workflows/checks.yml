@@ -30,6 +30,8 @@ jobs:
           path: .generated
           key: generated-${{ hashFiles('scripts/models.mjs', 'src/config/chars.js', 'src/config/props.js') }}
           restore-keys: generated-
+      # WGSL validation runs Dawn in Node and needs a Vulkan driver: Mesa's software one.
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers
       - run: npm run check:shaders
       - run: npm run typecheck
       - run: npm test
