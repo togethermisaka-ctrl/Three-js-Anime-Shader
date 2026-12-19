@@ -13,6 +13,9 @@
 
 const deniaUp = { greenCut: 0.55 };
 
+// Geometry that is present in the source mesh but hidden in every rendering pass.
+export const hiddenParts = new Set(["BengdaiHair02"]);
+
 export const materialRules = {
     Iuno: {
         "*": { metallicBrightness: 1.4 },

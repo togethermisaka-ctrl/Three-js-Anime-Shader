@@ -27,6 +27,7 @@ export interface Bands {
 export interface MaterialSpec {
     part: string;
     label: string;
+    hidden: boolean;
     kind: "face" | "eye" | "body" | "hair" | "fx" | "fur" | "tacet" | "other";
     base: string;
     greenCut: number;

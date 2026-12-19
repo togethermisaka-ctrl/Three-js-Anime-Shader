@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { chars } from "../src/config/chars.js";
 import { config } from "../src/config/config.js";
-import { mmdOutlineWeights, rulesFor } from "../src/config/materials.js";
+import { hiddenParts, mmdOutlineWeights, rulesFor } from "../src/config/materials.js";
 import { props } from "../src/config/props.js";
 import { butterflyLayer, GRADE } from "../src/config/butterfly.js";
 
@@ -50,7 +50,7 @@ export function createCatalog() {
         const color = rgb(ink.OutlineColor);
         const tint = rgb(ink.OutlineColorTint);
         const mat = {
-            part, kind, label,
+            part, kind, label, hidden: hiddenParts.has(label),
             base: part === "Fur" ? required("T_Fur_M.png") : skin?.parts.includes(part)
                 ? required(`${skin.folder}/${skin.texPrefix}${part}_D.png`) : required(tex + "_D.png"),
             useAlphaMask: !!switches.UseMainTexA,

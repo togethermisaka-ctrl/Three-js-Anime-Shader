@@ -16,6 +16,8 @@ test("rules apply per part and texture-only skins inherit their model's rules", 
     assert.equal(find("Iuno", "Up").metallicBrightness, 1.4);
     assert.equal(find("Denia", "Up").greenCut, 0.55);
     assert.equal(find("Denia_3", "Cloth").greenCut, 0);
+    assert.equal(find("Denia_4", "BengdaiHair02").hidden, true);
+    assert.equal(find("Denia_4", "Hair").hidden, false);
     for (const id of ["Galbrena", "Galbrena-2"]) {
         assert.equal(find(id, "Up").subsurface, undefined, id);
         assert.equal(find(id, "Tacet").uvSet, 0, id);

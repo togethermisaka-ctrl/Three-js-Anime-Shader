@@ -7,7 +7,7 @@ import {
 } from "three/tsl";
 import { fx } from "./bindings";
 import { asset, type PropLayer, type PropSpec } from "./catalog";
-import { material } from "./materials";
+import { material } from "./materials/common";
 import type { Textures } from "./textures";
 import type { Uniforms } from "./uniforms";
 

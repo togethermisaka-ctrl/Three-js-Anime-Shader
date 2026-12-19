@@ -4,6 +4,20 @@ The WebGL viewer (`/`) is the visual reference. The WebGPU workbench (`/gpu/`) i
 should match it and then go further. This file records what is done, how it was checked, and
 what is left. Newest work first.
 
+## 2026-12-19 · Review of the WebGPU branch
+
+- Split the single WGSL include into connected dependency groups. Only explicit entry
+  exports are public. Vite now watches nested WGSL imports and the shader check validates
+  both entry sources and the resulting includes. See the [shader guide](docs/shaders.md).
+- Moved material-specific TSL builders into `gpu/src/materials/`. Imported meshes and
+  catalog profiles share lighting, outline extrusion and depth pass construction.
+- On an NVIDIA Turing adapter the 1,100 × 760 Denia browser test submitted 41 shader
+  modules in both builds. The total WGSL source submitted fell from 551,593 to 233,726
+  characters. This measures compilation input size. GPU frame time needs separate profiling.
+- Corrected the selected-model URL after imports and added tests for flat geometry,
+  missing normals, portrait framing and page reloads. The parity check rejects empty
+  captures and CI requires a silhouette IoU of at least 0.95 as well as mean Δ ≤ 7.
+
 ## 2026-12-19 · Claude Code session, batch 3: butterfly prop, deterministic captures, shared rules
 
 ### Shorekeeper's butterfly in the workbench
@@ -229,13 +243,9 @@ Highest value first.
 - [ ] Performance: measure on a discrete GPU and on mobile (SwiftShader numbers are not meaningful).
       Ideas: merge the bangs and hat depth passes into one RG target with MIN blending; render
       the depth-only passes at reduced resolution. (Skipping the hidden eyes pass is done.)
-- [ ] Shader modularization, step 2: the WGSL modules are already one feature each and short
-      (≤ 80 lines), so splitting them further is not worth it. The next step is the TSL graph in
-      `gpu/src/materials.ts`: one builder per material kind (face, hair, body, fx) instead of one
-      function with branches.
 - [ ] Generic models: optional per-material hints (face / hair / skin by material name or glTF
       extras) to enable SDF faces and hair bands when a model provides the textures; Draco and
-      KTX2 decoders; a framing heuristic for non-humanoid models.
+      KTX2 decoders.
 - [ ] Move the remaining WebGL-only exceptions (Denia FX / milky way defines, visibility masks)
       into the rule table once the workbench implements visibility masks.
 - [ ] Denia's chest "black hole" effect is a TODO in both renderers (`shaders/blackHole.glsl`).

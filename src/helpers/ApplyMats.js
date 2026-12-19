@@ -1,6 +1,7 @@
 import * as THREE from "three";
 
 import { config as cfg } from "../config/config.js";
+import { hiddenParts } from "../config/materials.js";
 import { hasAsset, getJson } from "../utils/web-utils.js";
 import { loadTex, getColor } from "../utils/three-utils.js";
 import { setupDepthTarget } from "./depth-passes.js";
@@ -551,11 +552,9 @@ export const ApplyMats = instance => {
             case "Tacet":
                 mat.transparent = true;
                 break;
-            case "BengdaiHair02":
-                mat.visible = false;
-                break;
         }
 
+        if (hiddenParts.has(part)) mat.visible = false;
         return mat;
     }
 

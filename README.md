@@ -102,14 +102,16 @@ keeping the selected outfit.
   procedural sample (`npm run sample` regenerates it).
 
 Models are converted from FBX to Meshopt-compressed GLB at build/dev time (`npm run assets:gpu`).
-Shaders are WGSL modules in `gpu/shaders`; `npm run shaders` links them into typed TSL
-bindings (`gpu/src/bindings.ts`). Character-specific material exceptions are data in
-`src/config/materials.js`.
+Vite watches `gpu/shaders` and updates the typed TSL bindings in `gpu/src/bindings.ts`.
+Use `npm run shaders` to regenerate them outside Vite. The [shader guide](docs/shaders.md)
+explains how to add a function, share material code and check the compiled result.
+Character-specific material exceptions live in `src/config/materials.js`.
 
 ### Checks
 
 ```sh
 npm run typecheck      # TypeScript (gpu/)
+npm run check:shaders  # validate WGSL entries and linked includes on a WebGPU adapter
 npm test               # unit tests: tangents, models, catalog rules, shader bundle
 npm run build          # production site in build/
 npm run test:browser   # end-to-end in Chrome (WebGPU, fallback, WebGL)

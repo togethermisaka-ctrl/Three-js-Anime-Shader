@@ -1,18 +1,14 @@
 import {
-    AnimationMixer, BackSide, Box3, DoubleSide, Group, LoadingManager, MathUtils, Mesh, MeshStandardMaterial, Vector3,
+    AnimationMixer, Box3, DoubleSide, Group, LoadingManager, MathUtils, Mesh, MeshStandardMaterial, Vector3,
     type Material, type Object3D, type SkinnedMesh, type Texture,
 } from "three/webgpu";
-import {
-    cameraProjectionMatrix, dot, float, Fn, modelNormalMatrix, modelViewMatrix,
-    normalLocal, normalMap, normalViewGeometry, positionLocal, positionView, positionViewDirection,
-    screenUV, texture, uniform, uv, vec3, vec4,
-} from "three/tsl";
+import { dot, float, Fn, normalMap, normalViewGeometry, texture, uniform, uv, vec3, vec4 } from "three/tsl";
 import type { Node } from "three/webgpu";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
-import { depth, lighting, outline } from "./bindings";
+import { lighting, outline } from "./bindings";
 import { catalog } from "./catalog";
-import { depthMaterial, material } from "./materials";
+import { depthMaterial, material, outlinePass, shade, viewDepth } from "./materials/common";
 import type { Character, Pass } from "./character";
 import type { Targets } from "./targets";
 import type { Uniforms } from "./uniforms";
@@ -22,8 +18,6 @@ import type { Uniforms } from "./uniforms";
 const HEIGHT = 150;
 const OUTLINE_WIDTH = 0.1;
 const OUTLINE_WEIGHT = 0.3;
-const viewDepth = positionView.z.negate();
-const view = positionViewDirection;
 
 type Passes = Record<Pass | "outline", Material>;
 export type ModelSource = Blob | ArrayBuffer | string;
@@ -41,14 +35,9 @@ function surface(src: MeshStandardMaterial, targets: Targets, u: Uniforms) {
     const direct = lighting.diffuseBand({ nl, occlusion: 1 });
     const roughness = sample(src.roughnessMap, vec4(1)).g.mul(src.roughness);
     const metal = sample(src.metalnessMap, vec4(1)).b.mul(src.metalness).greaterThan(0.5).select(1, 0);
-    const rim = depth.rimLight({
-        depthMap: texture(targets.depth.texture), st: screenUV, depth: viewDepth, n, l: u.light, v: view, width: u.rim,
-    }).mul(u.rim.greaterThan(0).select(1, 0));
-    let rgb = lighting.shadeSurface({
-        rgb: base.rgb, n, v: view, l: u.light, direct, rim, lightTint: u.lightTint, shadowTint: u.shadowTint,
-        ambientTint: u.ambientTint, rimTint: u.rimTint, strength: u.strength, invRough: roughness.oneMinus(),
-        metal, cap: vec4(1, 1, 1, 0.5), brightness: 0.4,
-    });
+    let rgb = shade({
+        albedo: base.rgb, n, direct, invRough: roughness.oneMinus(), metal, cap: vec4(1, 1, 1, 0.5), brightness: 0.4,
+    }, targets, u);
     // glTF occlusion strength interpolates from unoccluded to the sampled red channel.
     if (src.aoMap) {
         const ao = texture(src.aoMap, uv(src.aoMap.channel)).r;
@@ -71,20 +60,8 @@ function surface(src: MeshStandardMaterial, targets: Targets, u: Uniforms) {
 }
 
 function ink(src: MeshStandardMaterial, u: Uniforms) {
-    const mat = material("Outline " + (src.name || "material"));
-    mat.side = BackSide;
-    const position = outline.outlinePosition({
-        p: modelViewMatrix.mul(vec4(positionLocal, 1)).xyz, n: modelNormalMatrix.mul(normalLocal).normalize(),
-        weight: OUTLINE_WEIGHT, width: OUTLINE_WIDTH, minimum: 0, scale: u.outline, baseline: u.outlineBaseline,
-    });
-    mat.vertexNode = cameraProjectionMatrix.mul(vec4(position, 1));
+    const { mat, light } = outlinePass(src.name || "material", u, OUTLINE_WEIGHT, OUTLINE_WIDTH, 0);
     const base = sample(src.map, vec4(1)).rgb.mul(uniform(src.color));
-    const n = normalViewGeometry;
-    const light = lighting.shadeSurface({
-        rgb: vec3(1), n, v: view, l: u.light, direct: lighting.diffuseBand({ nl: dot(n, u.light).max(0), occlusion: 1 }),
-        rim: 0, lightTint: u.lightTint, shadowTint: u.shadowTint, ambientTint: u.ambientTint, rimTint: u.rimTint,
-        strength: u.strength, invRough: 1, metal: 0, cap: vec4(1), brightness: 1,
-    });
     const rgb = outline.outlineColor({ base, ink: vec3(0), blend: 0, burn: 1, light });
     const cutoff = src.alphaTest;
     const alpha = sample(src.map, vec4(1)).a.mul(src.opacity);
