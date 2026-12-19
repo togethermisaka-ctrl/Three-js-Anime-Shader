@@ -2,6 +2,7 @@ import { asset, catalog, initialProfile, names } from "./catalog";
 import { icon, initIcons } from "./icons";
 import { defaults, type Settings } from "./settings";
 import type { Studio } from "./renderer";
+import type { ModelSource } from "./generic";
 
 const get = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const all = (selector: string) => document.querySelectorAll<HTMLButtonElement>(selector);
@@ -70,7 +71,7 @@ function showCustom(name: string) {
     outfit.disabled = true;
 }
 
-async function load(id: string, model?: { source: ArrayBuffer | string; name: string }) {
+async function load(id: string, model?: { source: ModelSource; name: string }) {
     if (fatal) return;
     current = id;
     if (model) showCustom(model.name); else showProfile();
@@ -86,22 +87,25 @@ async function load(id: string, model?: { source: ArrayBuffer | string; name: st
         save.disabled = false;
         document.body.dataset.profile = id;
         document.body.dataset.ready = "true";
-        if (model) {
-            document.title = `${model.name} · Anime Shader`;
-            return;
-        }
         const url = new URL(location.href);
-        if (url.searchParams.has("char") || url.searchParams.has("character") || id !== "Denia") {
-            url.searchParams.set("char", id);
-            url.searchParams.delete("character");
-            history.replaceState(null, "", url);
+        // Only one source can be active. A stale ?model= wins over ?char= on reload.
+        const hadProfile = url.searchParams.has("char") || url.searchParams.has("character");
+        url.searchParams.delete("character");
+        if (model) {
+            url.searchParams.delete("char");
+            if (typeof model.source === "string") url.searchParams.set("model", model.source);
+            else url.searchParams.delete("model");
+        } else {
+            url.searchParams.delete("model");
+            if (hadProfile || id !== "Denia") url.searchParams.set("char", id);
         }
-        document.title = `${catalog.models[id].character} · Anime Shader`;
+        if (url.href !== location.href) history.replaceState(null, "", url);
+        document.title = `${model?.name ?? catalog.models[id].character} · Anime Shader`;
     } catch (e) {
         if (id !== current || (e instanceof DOMException && e.name === "AbortError")) return;
         // A bad user file should not take the studio down: report it and return to a profile.
         if (model) {
-            console.error(e);
+            console.warn("Model import failed", e);
             status.textContent = "模型导入失败 · " + (e instanceof Error ? e.message : String(e));
             setTimeout(() => { if (current === id) void load("Denia"); }, 2500);
         } else fail(e);
@@ -109,18 +113,18 @@ async function load(id: string, model?: { source: ArrayBuffer | string; name: st
 }
 
 let imports = 0;
-function importModel(source: ArrayBuffer | string, name: string) {
+function importModel(source: ModelSource, name: string) {
     void load(`custom-${++imports}`, { source, name: name.replace(/\.(glb|gltf)$/i, "") || "模型" });
 }
 
 function setupImport() {
     const input = get<HTMLInputElement>("file");
     get("import").onclick = () => input.click();
-    get("sample").onclick = () => importModel(asset("samples/toon-sample.glb"), "toon-sample");
-    input.onchange = async () => {
+    get("sample").onclick = () => importModel("../assets/samples/toon-sample.glb", "toon-sample");
+    input.onchange = () => {
         const file = input.files?.[0];
         input.value = "";
-        if (file) importModel(await file.arrayBuffer(), file.name);
+        if (file) importModel(file, file.name);
     };
     viewport.ondragover = e => {
         if (!e.dataTransfer?.types.includes("Files")) return;
@@ -128,11 +132,11 @@ function setupImport() {
         viewport.dataset.dropping = "";
     };
     viewport.ondragleave = () => delete viewport.dataset.dropping;
-    viewport.ondrop = async e => {
+    viewport.ondrop = e => {
         e.preventDefault();
         delete viewport.dataset.dropping;
         const file = e.dataTransfer?.files[0];
-        if (file && /\.(glb|gltf)$/i.test(file.name)) importModel(await file.arrayBuffer(), file.name);
+        if (file && /\.(glb|gltf)$/i.test(file.name)) importModel(file, file.name);
     };
 }
 
@@ -283,8 +287,11 @@ async function startStudio() {
     // ?model=<url> opens a glTF/GLB file directly (same origin, or a server that allows CORS).
     const model = params.get("model");
     if (model) {
-        const name = decodeURIComponent(new URL(model, location.href).pathname.split("/").pop() ?? "model");
-        await load("custom", { source: new URL(model, location.href).href, name: name.replace(/\.(glb|gltf)$/i, "") });
+        let name = "model";
+        try {
+            name = decodeURIComponent(new URL(model, location.href).pathname.split("/").pop() || name);
+        } catch { /* A malformed model URL is handled as an import error, not a GPU failure. */ }
+        await load("custom", { source: model, name: name.replace(/\.(glb|gltf)$/i, "") || "model" });
     } else await load(current);
     if (!fatal) inspector.inert = false;
 }

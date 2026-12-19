@@ -93,8 +93,11 @@ keeping the selected outfit.
 - Same characters and outfits as the WebGL viewer (`?char=Iuno`, `?char=Galbrena-2`, ...).
 - Light angle, palettes, exposure, saturation, outline width, rim light, bloom, shadow and
   see-through-bangs toggles, debug views (base colour, normals, depth) and transparent PNG export.
-- **Any glTF/GLB model**: drag a `.glb` onto the viewport, use “导入 glTF / GLB 模型”, or open
-  `/gpu/?model=<url>`. Generic models use the toon body pipeline (banded diffuse, highlights,
+- **glTF 2.0 meshes** can be opened by dragging a self-contained `.gltf` or `.glb` onto the viewport,
+  using “导入 glTF / GLB 模型”, or opening `/gpu/?model=<url>`. URL imports support HTTP(S) resources
+  on the same origin or with CORS. Local files must embed their textures and buffers.
+  Meshopt compression is supported. Draco and KTX2 decoders are not configured.
+  Generic models use the toon body pipeline (banded diffuse, highlights,
   Fresnel, screen-space rim, colour-burn outlines, bloom) on their PBR textures. “示例” loads a
   procedural sample (`npm run sample` regenerates it).
 

@@ -20,6 +20,8 @@ export interface Character {
     referencePosition: Vector3;
     target: Vector3;
     distance: number;
+    /** Fit a generic asset in the current viewport without changing the user's orbit. */
+    fitZoom?(aspect: number): number;
     /** View depth where outlines have their base width. */
     outlineBaseline: number;
     triangles: number;

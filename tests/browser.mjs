@@ -22,7 +22,7 @@ function watch(p) {
     p.on("pageerror", error => errors.push(error.message));
     p.on("console", msg => {
         const text = msg.text();
-        if (msg.type() === "error" || /GPUValidationError|invalid shader|uncaptured error|WebGPU.*error/i.test(text))
+        if (msg.type() === "error" || /GPUValidationError|invalid shader|uncaptured error|WebGPU.*error|Vertex attribute "normal" not found/i.test(text))
             errors.push(text.slice(0, 800));
     });
     p.on("response", r => {
@@ -53,11 +53,12 @@ async function inspect(bytes) {
         ctx.drawImage(bitmap, 0, 0);
         bitmap.close();
         const pixels = ctx.getImageData(0, 0, w, h).data;
-        let empty = 0, solid = 0, dark = 0, sum = 0, color = 0, blue = 0;
+        let empty = 0, solid = 0, dark = 0, sum = 0, color = 0, blue = 0, clipped = 0;
         for (let i = 0; i < pixels.length; i += 4) {
             const [r, g, b, a] = [pixels[i], pixels[i + 1], pixels[i + 2], pixels[i + 3]];
             if (a === 0) empty++;
             if (a < 245) continue;
+            if ((i / 4) % w === 0 || (i / 4) % w === w - 1) clipped++;
             solid++;
             sum += (r + g + b) / 3;
             color += Math.max(r, g, b) - Math.min(r, g, b);
@@ -76,7 +77,7 @@ async function inspect(bytes) {
             return { lit: lit * 4 / region.length, iris: iris * 4 / region.length };
         }
         return {
-            w, h, empty: empty / (w * h), solid: solid / (w * h), dark: dark / solid,
+            w, h, clipped, empty: empty / (w * h), solid: solid / (w * h), dark: dark / solid,
             brightness: sum / solid, chroma: color / solid, blue: blue / solid,
             left: patch(-0.068, 0.333, 0.043, 0.035), right: patch(0.025, 0.333, 0.043, 0.035),
             clothing: patch(-0.115, 0.625, 0.23, 0.18),
@@ -200,6 +201,21 @@ async function testStudio() {
     await page.close();
 }
 
+// A horizontal, wide triangle. Valid glTF geometry does not require a NORMAL accessor.
+function flatModel() {
+    const data = Buffer.from(new Float32Array([-1,0,-0.4, 0,0,0.4, 1,0,-0.4]).buffer);
+    const gltf = {
+        asset: { version: "2.0" }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }],
+        meshes: [{ primitives: [{ attributes: { POSITION: 0 }, material: 0 }] }],
+        materials: [{ doubleSided: true, pbrMetallicRoughness: { baseColorFactor: [0.65, 0.4, 0.2, 1] } }],
+        buffers: [{ byteLength: data.length, uri: "data:application/octet-stream;base64," + data.toString("base64") }],
+        bufferViews: [{ buffer: 0, byteOffset: 0, byteLength: data.length }],
+        accessors: [{ bufferView: 0, type: "VEC3", componentType: 5126, count: 3,
+            min: [-1,0,-0.4], max: [1,0,0.4] }],
+    };
+    return { name: "wide.gltf", mimeType: "model/gltf+json", buffer: Buffer.from(JSON.stringify(gltf)) };
+}
+
 async function testGeneric() {
     page = watch(await browser.newPage({ viewport: { width: 1200, height: 760 } }));
     await page.goto(new URL("?model=../assets/samples/toon-sample.glb", gpu).href, { waitUntil: "domcontentloaded" });
@@ -209,12 +225,26 @@ async function testGeneric() {
     assert.equal(await page.isDisabled("#outfit"), true);
     const s = await download("custom", "shaded", "generic-url");
     assert.ok(s.chroma > 20, "Generic materials lost their colours");
-    // The file picker path, then back to a catalog profile.
+    // A model URL must not override a character chosen later.
+    await page.click('[data-profile="Iuno"]');
+    await ready("Iuno");
+    assert.equal(new URL(page.url()).searchParams.has("model"), false);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await ready("Iuno");
     await page.setInputFiles("#file", "assets/samples/toon-sample.glb");
     await page.waitForFunction(() => document.body.dataset.ready && document.body.dataset.profile === "custom-1");
     await download("custom-1", "shaded", "generic-file");
-    await page.click('[data-profile="Iuno"]');
-    await ready("Iuno");
+    assert.equal(new URL(page.url()).searchParams.has("char"), false);
+    await page.setInputFiles("#file", flatModel());
+    await page.waitForFunction(() => document.body.dataset.ready && document.body.dataset.profile === "custom-2");
+    const flat = await download("custom-2", "shaded", "generic-plane");
+    assert.equal(flat.clipped, 0, "Wide model was cropped");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForFunction(() => document.querySelector("#stage").width === 390);
+    const narrow = await download("custom-2", "shaded", "generic-plane-narrow");
+    assert.equal(narrow.clipped, 0, "Portrait viewport cropped the model");
+    await page.click('[data-profile="Denia"]');
+    await ready("Denia");
     assert.deepEqual(errors, []);
     await page.close();
     console.log(`Generic glTF rendered · ${Math.round(s.solid * 100)}% opaque · chroma ${s.chroma.toFixed(1)}`);

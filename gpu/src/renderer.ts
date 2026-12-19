@@ -4,7 +4,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { init, type Gpu } from "vgpu";
 import { catalog } from "./catalog";
 import { loadCharacter, type Character, type Pass } from "./character";
-import { loadGeneric } from "./generic";
+import { loadGeneric, type ModelSource } from "./generic";
 import { Targets } from "./targets";
 import { postprocessing } from "./post";
 import { createUniforms } from "./uniforms";
@@ -74,6 +74,9 @@ export class Studio {
         const { clientWidth: w, clientHeight: h } = this.canvas;
         if (!w || !h || this.disposed) return;
         this.camera.aspect = w / h;
+        if (this.character?.fitZoom) {
+            this.camera.zoom = this.controls.zoom0 = this.character.fitZoom(this.camera.aspect);
+        }
         this.camera.updateProjectionMatrix();
         // Limit allocation on high-DPI monitors. The color pass also uses four-sample MSAA.
         this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2, Math.sqrt(3_000_000 / (w * h))));
@@ -90,7 +93,7 @@ export class Studio {
     }
 
     /** Load any glTF/GLB model with the generic toon material adapter. */
-    loadModel(source: ArrayBuffer | string, name: string) {
+    loadModel(source: ModelSource, name: string) {
         return this.show(signal => loadGeneric(source, name, this.targets, this.uniforms, signal));
     }
 
@@ -109,6 +112,8 @@ export class Studio {
         this.controls.maxDistance = character.distance * 5;
         this.controls.target.copy(character.target);
         this.camera.position.copy(this.reference ? character.referencePosition : character.cameraPosition);
+        this.camera.zoom = character.fitZoom?.(this.camera.aspect) ?? 1;
+        this.camera.updateProjectionMatrix();
         this.controls.update();
         this.controls.saveState();
         this.sync();

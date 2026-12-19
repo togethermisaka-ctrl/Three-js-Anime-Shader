@@ -1,6 +1,6 @@
 import {
-    AnimationMixer, BackSide, Box3, DoubleSide, Group, Mesh, MeshStandardMaterial, Vector3,
-    type Material, type Object3D, type Texture,
+    AnimationMixer, BackSide, Box3, DoubleSide, Group, LoadingManager, MathUtils, Mesh, MeshStandardMaterial, Vector3,
+    type Material, type Object3D, type SkinnedMesh, type Texture,
 } from "three/webgpu";
 import {
     cameraProjectionMatrix, dot, float, Fn, modelNormalMatrix, modelViewMatrix,
@@ -11,6 +11,7 @@ import type { Node } from "three/webgpu";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { depth, lighting, outline } from "./bindings";
+import { catalog } from "./catalog";
 import { depthMaterial, material } from "./materials";
 import type { Character, Pass } from "./character";
 import type { Targets } from "./targets";
@@ -25,6 +26,7 @@ const viewDepth = positionView.z.negate();
 const view = positionViewDirection;
 
 type Passes = Record<Pass | "outline", Material>;
+export type ModelSource = Blob | ArrayBuffer | string;
 
 function sample(map: Texture | null, fallback: Node<"vec4">): Node<"vec4"> {
     return map ? texture(map, uv(map.channel)) : fallback;
@@ -36,8 +38,7 @@ function surface(src: MeshStandardMaterial, targets: Targets, u: Uniforms) {
     const base = sample(src.map, vec4(1)).mul(vec4(uniform(src.color), src.opacity));
     const n = src.normalMap ? normalMap(texture(src.normalMap, uv(src.normalMap.channel)), uniform(src.normalScale)) : normalViewGeometry;
     const nl = dot(n, u.light).max(0);
-    const occlusion = src.aoMap ? texture(src.aoMap, uv(src.aoMap.channel)).r.mul(src.aoMapIntensity) : float(1);
-    const direct = lighting.diffuseBand({ nl, occlusion: occlusion.mul(0.2).add(0.8) });
+    const direct = lighting.diffuseBand({ nl, occlusion: 1 });
     const roughness = sample(src.roughnessMap, vec4(1)).g.mul(src.roughness);
     const metal = sample(src.metalnessMap, vec4(1)).b.mul(src.metalness).greaterThan(0.5).select(1, 0);
     const rim = depth.rimLight({
@@ -48,6 +49,11 @@ function surface(src: MeshStandardMaterial, targets: Targets, u: Uniforms) {
         ambientTint: u.ambientTint, rimTint: u.rimTint, strength: u.strength, invRough: roughness.oneMinus(),
         metal, cap: vec4(1, 1, 1, 0.5), brightness: 0.4,
     });
+    // glTF occlusion strength interpolates from unoccluded to the sampled red channel.
+    if (src.aoMap) {
+        const ao = texture(src.aoMap, uv(src.aoMap.channel)).r;
+        rgb = rgb.mul(ao.sub(1).mul(src.aoMapIntensity).add(1));
+    }
     if (src.emissiveIntensity > 0 && (src.emissiveMap || src.emissive.getHex())) {
         rgb = rgb.add(sample(src.emissiveMap, vec4(1)).rgb.mul(vec3(src.emissive.r, src.emissive.g, src.emissive.b)).mul(src.emissiveIntensity));
     }
@@ -100,22 +106,87 @@ function asStandard(source: Material) {
     return standard;
 }
 
+async function readModel(source: ModelSource, signal: AbortSignal) {
+    const manager = new LoadingManager();
+    const loader = new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder);
+    let data: ArrayBuffer;
+    let base = "";
+    if (typeof source === "string") {
+        const url = new URL(source, location.href);
+        if (!["http:", "https:"].includes(url.protocol)) throw new Error("模型链接只支持 HTTP 或 HTTPS");
+        const response = await fetch(url, { signal });
+        if (!response.ok || response.status === 204) throw new Error(`模型读取失败 · HTTP ${response.status}`);
+        base = new URL(".", response.url).href;
+        data = await response.arrayBuffer();
+    } else {
+        // Dropped files have no base URL. Never resolve their dependencies against the viewer.
+        manager.setURLModifier(url => {
+            if (/^(data|blob):/i.test(url)) return url;
+            throw new Error("本地模型需内嵌所有资源，请使用 GLB 或自包含的 glTF");
+        });
+        data = source instanceof Blob ? await source.arrayBuffer() : source;
+    }
+    signal.throwIfAborted();
+    return loader.parseAsync(data, base);
+}
+
+/** Fit the nearest side of the bounding box in the vertical and horizontal fields of view. */
+function framing(size: Vector3) {
+    const target = new Vector3();
+    const cameraPosition = new Vector3(0, 0, 1);
+    let { x: width, y: height, z: depth } = size;
+    // View a horizontal or side-facing plane from its broad side, not edge-on.
+    if (height < depth * 0.01 && height <= width) {
+        [height, depth] = [depth, height];
+        cameraPosition.set(0, 1, 0.001).normalize();
+    } else if (width < depth * 0.01) {
+        [width, depth] = [depth, width];
+        cameraPosition.set(1, 0, 0);
+    }
+    const span = Math.max(width, height);
+    const distance = depth * 0.5 + span * 0.56 / Math.tan(MathUtils.degToRad(catalog.fov * 0.5));
+    const fitZoom = (aspect: number) => span / Math.max(height, width / aspect);
+    cameraPosition.multiplyScalar(distance);
+    return { target, cameraPosition, distance, fitZoom };
+}
+
 /**
- * Load any glTF 2.0 model (GLB or self-contained glTF, optional EXT_meshopt_compression) and shade
+ * Load a glTF 2.0 model (GLB or self-contained glTF, optional EXT_meshopt_compression) and shade
  * it with the toon pipeline. Face SDFs, hair bands and see-through bangs need the game's extra
  * textures, so generic models use the body path: banded diffuse, Blinn-Phong highlights, Fresnel,
  * screen-space rim light, colour-burn outlines and bloom.
  */
-export async function loadGeneric(source: ArrayBuffer | string, name: string, targets: Targets, u: Uniforms,
+export async function loadGeneric(source: ModelSource, name: string, targets: Targets, u: Uniforms,
     signal: AbortSignal): Promise<Character> {
-    const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-    const gltf = typeof source === "string" ? await loader.loadAsync(source) : await loader.parseAsync(source, "");
-    signal.throwIfAborted();
+    const gltf = await readModel(source, signal);
     const model = gltf.scene;
+    const found: Mesh[] = [];
+    model.traverse((node: Object3D) => { if ((node as Mesh).isMesh) found.push(node as Mesh); });
+    const sources = new Set(found.flatMap(mesh => mesh.material));
+    function releaseModel() {
+        for (const geometry of new Set(found.map(mesh => mesh.geometry))) geometry.dispose();
+        for (const skeleton of new Set(found.map(mesh => (mesh as SkinnedMesh).skeleton))) skeleton?.dispose();
+        const textures = new Set<Texture>();
+        for (const src of sources) {
+            for (const value of Object.values(src)) if (value?.isTexture) textures.add(value);
+            src.dispose();
+        }
+        for (const t of textures) t.dispose();
+        for (const image of new Set([...textures].map(t => t.image))) {
+            if (typeof ImageBitmap !== "undefined" && image instanceof ImageBitmap) image.close();
+        }
+    }
+    if (signal.aborted) {
+        releaseModel();
+        signal.throwIfAborted();
+    }
     model.updateMatrixWorld(true);
     const bounds = new Box3().setFromObject(model, true);
     const size = bounds.getSize(new Vector3());
-    if (!Number.isFinite(size.y) || size.y <= 0) throw new Error("模型没有可渲染的网格");
+    if (!found.length || !Number.isFinite(size.lengthSq()) || size.lengthSq() === 0) {
+        releaseModel();
+        throw new Error("模型没有可渲染的网格");
+    }
     const root = new Group();
     root.name = name;
     root.add(model);
@@ -124,27 +195,24 @@ export async function loadGeneric(source: ArrayBuffer | string, name: string, ta
     root.updateMatrixWorld(true);
 
     const created = new Set<Material>();
-    const sources = new Set<Material>();
     const meshes: { mesh: Mesh; lines: Mesh; passes: Passes[] }[] = [];
     const hidden = material("Hidden");
     hidden.visible = false;
     const opaque = depthMaterial();
     created.add(hidden).add(opaque);
     let triangles = 0;
-    const found: Mesh[] = [];
-    model.traverse((node: Object3D) => { if ((node as Mesh).isMesh) found.push(node as Mesh); });
     for (const mesh of found) {
+        if (!mesh.geometry.hasAttribute("normal")) mesh.geometry.computeVertexNormals();
         const list = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
         const passes = list.map(src => {
-            sources.add(src);
             const standard = asStandard(src);
             const color = surface(standard, targets, u);
             const cut = standard.alphaTest > 0 || standard.transparent;
             const depthPass = cut ? depthMaterial(sample(standard.map, vec4(1)).a.mul(standard.opacity)
                 .greaterThan(Math.max(standard.alphaTest, 0.5)).select(1, 0)) : opaque;
-            if (standard !== src) standard.dispose();
             const p: Passes = { color, depth: depthPass, outline: standard.transparent ? hidden : ink(standard, u),
                 bangs: hidden, hat: hidden, eyes: hidden };
+            if (standard !== src) standard.dispose();
             for (const m of Object.values(p)) created.add(m);
             if (cut) depthPass.side = DoubleSide;
             return p;
@@ -155,18 +223,18 @@ export async function loadGeneric(source: ArrayBuffer | string, name: string, ta
         const lines = mesh.clone(false);
         lines.morphTargetInfluences = mesh.morphTargetInfluences;
         lines.renderOrder = 1;
-        mesh.parent!.add(lines);
+        // Parent the outline to its source so local transform animation moves both.
+        lines.name = "";
+        lines.matrixAutoUpdate = false;
+        lines.matrix.identity();
+        mesh.add(lines);
         meshes.push({ mesh, lines, passes });
     }
-    if (!meshes.length) throw new Error("模型没有可渲染的网格");
 
     const mixer = new AnimationMixer(model);
     if (gltf.animations[0]) mixer.clipAction(gltf.animations[0]).play();
     mixer.update(0);
-    const height = size.y * root.scale.y;
-    const target = new Vector3(0, height * 0.1, 0);
-    const distance = (height * 0.62) / Math.tan((30 * Math.PI) / 360);
-    const cameraPosition = target.clone().add(new Vector3(0, 0, distance));
+    const { target, cameraPosition, distance, fitZoom } = framing(size.multiply(root.scale));
     const choose = (pass: Pass, showLines = false) => {
         for (const { mesh, lines, passes } of meshes) {
             const pick = (p: Passes, key: Pass | "outline") => p[key];
@@ -178,7 +246,7 @@ export async function loadGeneric(source: ArrayBuffer | string, name: string, ta
     choose("color");
 
     return {
-        root, cameraPosition, referencePosition: cameraPosition.clone(), target, distance, outlineBaseline: distance * 0.5,
+        root, cameraPosition, referencePosition: cameraPosition.clone(), target, distance, fitZoom, outlineBaseline: distance * 0.5,
         passes: new Set<Pass>(), triangles, materialCount: sources.size, clips: gltf.animations.length,
         update(dt: number) {
             if (dt) mixer.update(dt);
@@ -192,16 +260,7 @@ export async function loadGeneric(source: ArrayBuffer | string, name: string, ta
             mixer.uncacheRoot(model);
             root.removeFromParent();
             for (const m of created) m.dispose();
-            model.traverse((node: Object3D) => {
-                const mesh = node as Mesh;
-                if (!mesh.isMesh) return;
-                mesh.geometry.dispose();
-                if ((mesh as Mesh & { skeleton?: { dispose(): void } }).skeleton) (mesh as unknown as { skeleton: { dispose(): void } }).skeleton.dispose();
-            });
-            for (const src of sources) {
-                for (const value of Object.values(src)) if ((value as Texture)?.isTexture) (value as Texture).dispose();
-                src.dispose();
-            }
+            releaseModel();
         },
     };
 }
