@@ -1,6 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { checkFrame, selectProfiles } from "./parity.mjs";
+import { checkFrame, comparisonLimits, selectProfiles } from "./parity.mjs";
+
+test("CI enforces silhouette parity by default and local captures can opt in", () => {
+    const ci = { CI: "true", COMPARE_MAX_DIFF: "7" };
+    assert.deepEqual(comparisonLimits(ci), { maxDiff: 7, minIoU: 0.95 });
+    assert.deepEqual(comparisonLimits({}), { maxDiff: 255, minIoU: 0 });
+    assert.equal(comparisonLimits({ COMPARE_MIN_IOU: "0.97" }).minIoU, 0.97);
+    assert.throws(() => comparisonLimits({ ...ci, COMPARE_MIN_IOU: "1.1" }), /Invalid/);
+    assert.throws(() => comparisonLimits({ COMPARE_MAX_DIFF: "nan" }), /Invalid/);
+});
 
 test("comparisons do not silently skip unknown profiles or empty catalogs", () => {
     assert.throws(() => selectProfiles([], []), /No profiles/);

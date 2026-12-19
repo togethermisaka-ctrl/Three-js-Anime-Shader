@@ -44,12 +44,11 @@ jobs:
           test -f "$icd"
           { echo "BROWSER_PATH=$chrome"; echo "VK_ICD_FILENAMES=$icd"; echo "VK_DRIVER_FILES=$icd"; } >> "$GITHUB_ENV"
       - run: npm run test:browser
-      - name: Check colour and silhouette parity on every profile
+      - name: Parity (fails above a mean difference of 7/255 on any profile)
         run: npm run compare
         env:
           COMPARE_SIZE: 600
           COMPARE_MAX_DIFF: 7
-          COMPARE_MIN_IOU: 0.95
       - uses: actions/upload-artifact@v4
         if: always()
         with:

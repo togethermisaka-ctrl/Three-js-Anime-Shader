@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { launch } from "./launch.mjs";
 import { preview } from "vite";
 import { createCatalog } from "../scripts/catalog.mjs";
-import { checkFrame, selectProfiles } from "./parity.mjs";
+import { checkFrame, comparisonLimits, selectProfiles } from "./parity.mjs";
 
 const dir = "test-results/compare";
 await mkdir(dir, { recursive: true });
@@ -24,10 +24,7 @@ const options = {
 };
 const models = createCatalog().models;
 const ids = selectProfiles(Object.keys(models), process.argv.slice(2));
-const maxDiff = Number(process.env.COMPARE_MAX_DIFF ?? 255);
-const minIoU = Number(process.env.COMPARE_MIN_IOU ?? 0);
-if (!(maxDiff >= 0 && maxDiff <= 255 && minIoU >= 0 && minIoU <= 1))
-    throw new Error("Invalid COMPARE_MAX_DIFF or COMPARE_MIN_IOU");
+const { maxDiff, minIoU } = comparisonLimits(process.env);
 
 const server = process.env.TEST_URL ? null : await preview({
     logLevel: "error", preview: { host: "127.0.0.1", port: 0, open: false },

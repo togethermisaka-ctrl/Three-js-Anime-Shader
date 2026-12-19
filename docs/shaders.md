@@ -72,8 +72,9 @@ each final include after linking. The build checks the generated file for drift
 without requiring a device. The browser suite checks the final shaders submitted
 by Three.js for duplicate declarations and pass isolation.
 
-Run `npm run compare` without profile names for all profiles. CI uses
-`COMPARE_SIZE=600`, `COMPARE_MAX_DIFF=7` and `COMPARE_MIN_IOU=0.95`. Each PNG in
+Run `npm run compare` without profile names for all profiles. CI sets
+`COMPARE_SIZE=600` and `COMPARE_MAX_DIFF=7`. The minimum silhouette IoU defaults
+to 0.95 when `CI=true`. Set `COMPARE_MIN_IOU=0.95` locally to match it. Each PNG in
 `test-results/compare/` shows WebGL, WebGPU and a magnified difference. The
 colour metric applies to the shared foreground. The silhouette score separately
 accounts for missing or extra regions. A blank pair fails the comparison.

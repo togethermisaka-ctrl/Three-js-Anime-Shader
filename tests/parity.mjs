@@ -1,3 +1,11 @@
+export function comparisonLimits(env) {
+    const maxDiff = Number(env.COMPARE_MAX_DIFF ?? 255);
+    const minIoU = Number(env.COMPARE_MIN_IOU ?? (env.CI === "true" ? 0.95 : 0));
+    if (!(maxDiff >= 0 && maxDiff <= 255 && minIoU >= 0 && minIoU <= 1))
+        throw new Error("Invalid COMPARE_MAX_DIFF or COMPARE_MIN_IOU");
+    return { maxDiff, minIoU };
+}
+
 export function selectProfiles(ids, wanted) {
     if (!ids.length) throw new Error("No profiles available for comparison");
     if (!wanted.length) return ids;
