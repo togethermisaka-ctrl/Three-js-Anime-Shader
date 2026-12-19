@@ -1,6 +1,6 @@
 import { readFile, mkdir, writeFile, rename, stat } from "node:fs/promises";
 import { createHash } from "node:crypto";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { Box3, MeshStandardMaterial, Vector3 } from "three";
 import { GLTFExporter } from "three/examples/jsm/exporters/GLTFExporter.js";
@@ -8,6 +8,7 @@ import { FBXLoader } from "../src/three/FBXLoader.js";
 import { mergeVertices } from "../src/three/BufferGeometryUtils.js";
 import { ensureTangents } from "../src/three/tangents.js";
 import { chars } from "../src/config/chars.js";
+import { props } from "../src/config/props.js";
 import { gltfLoader, selectClip } from "../src/helpers/play-anim.js";
 import { compressGeometry, ready } from "./meshopt.mjs";
 
@@ -72,15 +73,7 @@ async function compile(id, files) {
         clip.name = key;
         animations.push(clip);
     }
-    await ready;
-    const exporter = new GLTFExporter().register(compressGeometry);
-    const shim = !globalThis.FileReader;
-    if (shim) globalThis.FileReader = BlobReader;
-    try {
-        return await exporter.parseAsync(root, { binary: true, trs: true, animations, onlyVisible: false });
-    } finally {
-        if (shim) delete globalThis.FileReader;
-    }
+    return exportGlb(root, animations);
 }
 
 async function buildModel(id) {
@@ -97,41 +90,102 @@ async function buildModel(id) {
         body: profile.startAnim && await readFile(`${dir}/${profile.startAnim}.glb`),
         hair: hair && hair !== "body" && await readFile(`${dir}/${hair}.glb`),
     };
-    const hash = createHash("sha256").update(JSON.stringify(profile));
+    return cached(`${output}/${id}.glb`, profile, files, () => compile(id, files), id);
+}
+
+// Rebuild only when the inputs, the converter or its dependencies change.
+async function cached(target, key, files, build, label) {
+    const hash = createHash("sha256").update(JSON.stringify(key));
     for (const file of Object.values(files)) if (file) hash.update(file);
     for (const path of [import.meta.url, "./meshopt.mjs", "../node_modules/meshoptimizer/package.json",
         "../src/three/FBXLoader.js", "../src/three/BufferGeometryUtils.js",
         "../src/three/tangents.js", "../src/helpers/play-anim.js", "../node_modules/three/package.json"])
         hash.update(await readFile(new URL(path, import.meta.url)));
     const fingerprint = hash.digest("hex");
-    await mkdir(output, { recursive: true });
-    const target = `${output}/${id}.glb`;
+    await mkdir(dirname(target), { recursive: true });
     const signature = `${target}.cache`;
     const previous = await readFile(signature, "utf8").catch(() => "");
     const size = await stat(target).then(s => s.size, () => 0);
     if (size && previous === `${fingerprint}:${size}`) return target;
-    const glb = await compile(id, files);
+    const glb = await build();
     const temp = `${target}.${process.pid}.tmp`;
     await writeFile(temp, new Uint8Array(glb));
     await rename(temp, target);
     await writeFile(signature, `${fingerprint}:${glb.byteLength}`);
-    console.log(`[models] ${id} • ${(glb.byteLength / 1048576).toFixed(1)} MiB`);
+    console.log(`[models] ${label} • ${(glb.byteLength / 1048576).toFixed(1)} MiB`);
     return target;
+}
+
+async function exportGlb(root, animations) {
+    await ready;
+    const exporter = new GLTFExporter().register(compressGeometry);
+    const shim = !globalThis.FileReader;
+    if (shim) globalThis.FileReader = BlobReader;
+    try {
+        return await exporter.parseAsync(root, { binary: true, trs: true, animations, onlyVisible: false });
+    } finally {
+        if (shim) delete globalThis.FileReader;
+    }
+}
+
+// Props (Shorekeeper's butterfly) are separate skinned meshes. Their Root bone is attached to a
+// character bone at runtime, so only the prop's own bones are animated here.
+async function compileProp(prop, files) {
+    const root = new FBXLoader().parse(bytes(files.model), "", [], []);
+    const mesh = root.getObjectByProperty("type", "SkinnedMesh");
+    if (!mesh?.skeleton.getBoneByName("Root")) throw new Error(`${prop.name} has no Root bone`);
+    const { geometry } = mesh;
+    const groups = geometry.groups.map(({ start, count, materialIndex }) => [start, count, materialIndex]);
+    if (!groups.length) groups.push([0, geometry.index?.count ?? geometry.attributes.position.count, 0]);
+    root.traverse(node => { node.userData = {}; });
+    mesh.userData = { groups };
+    mesh.material = new MeshStandardMaterial();
+    for (const name of Object.keys(geometry.attributes)) {
+        if (/^uv[2-9]$/.test(name)) {
+            geometry.setAttribute(`texcoord_${name.slice(2)}`, geometry.attributes[name]);
+            geometry.deleteAttribute(name);
+        }
+    }
+    const animations = [];
+    if (files.anim) {
+        const source = await gltfLoader.parseAsync(bytes(files.anim), "");
+        const clip = selectClip(source.animations[0], mesh.skeleton, false, "all", [], [], prop.anim.interpolation);
+        clip.name = "prop";
+        animations.push(clip);
+    }
+    return exportGlb(root, animations);
+}
+
+async function prepareProp(char, name) {
+    const prop = props[char]?.find(p => p.name === name);
+    if (!prop) throw new Error("Unknown prop");
+    const dir = `assets/models/props/${char}`;
+    const files = {
+        model: await readFile(`${dir}/${prop.name}.fbx`),
+        anim: prop.anim && await readFile(`${dir}/${prop.anim.name}.glb`),
+    };
+    return cached(`${output}/props/${char}/${prop.name}.glb`, prop, files, () => compileProp(prop, files), prop.name);
 }
 
 // Serialize FBX parsing, which has shared parser state and high peak memory usage.
 const jobs = new Map();
 let pending = Promise.resolve();
-export function prepareModel(id) {
-    if (!jobs.has(id)) {
-        const job = pending.then(() => buildModel(id)).finally(() => jobs.delete(id));
+function serial(key, build) {
+    if (!jobs.has(key)) {
+        const job = pending.then(build).finally(() => jobs.delete(key));
         pending = job.catch(() => {});
-        jobs.set(id, job);
+        jobs.set(key, job);
     }
-    return jobs.get(id);
+    return jobs.get(key);
 }
 
+export const prepareModel = id => serial(id, () => buildModel(id));
+export const preparePropModel = (char, name) => serial(`${char}/${name}`, () => prepareProp(char, name));
+
 if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
-    for (const id of process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(chars))
+    const ids = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(chars);
+    for (const id of ids) {
         await prepareModel(id);
+        for (const prop of props[id] ?? []) await preparePropModel(id, prop.name);
+    }
 }
