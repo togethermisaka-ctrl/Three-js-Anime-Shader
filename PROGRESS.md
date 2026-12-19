@@ -68,9 +68,11 @@ bloom on her bright metal and crest, plus the bracers.
   the distance of its framed studio camera (×1.19, Augusta ×1.31), so outlines were 16–24 %
   thinner. `Character.outlineBaseline` now uses the reference camera; the value equals WebGL's
   (Augusta 47.581, Denia 46.019). Mean Δ fell on every profile (Augusta 5.61 → 5.38).
-- CI: `.github/workflows/checks.yml` runs shader check, typecheck, unit tests, build, the browser
-  test and the parity compare (installed Chrome + SwiftShader, `COMPARE_MAX_DIFF=7`) on every
-  push and uploads the compare images.
+- CI: `.github/workflows/checks.yml` regenerates and validates the WGSL bindings (Mesa's
+  software Vulkan driver for Dawn in Node), then runs typecheck, unit tests, build, the browser
+  test and the parity compare (Playwright's Chromium + SwiftShader, `COMPARE_MAX_DIFF=7`) on
+  every push and uploads `test-results/`. Installed Chrome stable never delivered the PNG export
+  download under SwiftShader, so CI uses the same Chromium as local runs.
 - World matrices are updated once per frame (`scene.matrixWorldAutoUpdate = false`; the
   character updates its own root) instead of once per render call, i.e. five skeleton
   traversals per frame become one. Compare output is unchanged.

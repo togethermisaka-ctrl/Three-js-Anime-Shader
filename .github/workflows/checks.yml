@@ -36,7 +36,13 @@ jobs:
       # Playwright's Chromium, as used locally; BROWSER_PATH turns on the SwiftShader flags
       # from tests/launch.mjs.
       - run: npx playwright-core install --with-deps chromium
-      - run: echo "BROWSER_PATH=$(node -p "require('playwright-core').chromium.executablePath()")" >> "$GITHUB_ENV"
+      # Pin the Vulkan loader to Chromium's SwiftShader: with Mesa installed (above), ANGLE and
+      # Dawn could pick different Vulkan devices, and the canvas cannot present across them.
+      - run: |
+          chrome="$(node -p "require('playwright-core').chromium.executablePath()")"
+          icd="$(dirname "$chrome")/vk_swiftshader_icd.json"
+          test -f "$icd"
+          { echo "BROWSER_PATH=$chrome"; echo "VK_ICD_FILENAMES=$icd"; echo "VK_DRIVER_FILES=$icd"; } >> "$GITHUB_ENV"
       - run: npm run test:browser
       - name: Parity (fails above a mean difference of 7/255 on any profile)
         run: npm run compare
