@@ -22,7 +22,10 @@ export fn shadeSurface(
     let metallicSpec = mix(ramp * (1.0 - invRough), 1.5, step(0.99, ramp) * invRough) * mix(1.0, 0.2, shadow);
     let albedo = rgb * mix(vec3f(1.0), chroma(cap.rgb, 0.0), metal) * (1.0 + metal * brightness);
     let f0 = mix(vec3f(0.04), albedo, metal);
-    let fresnel = f0 + (1.0 - f0) * pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 5.0);
+    // Unclamped below like the reference: on strands whose smoothed normal faces away (n·v < 0) the
+    // grazing term grows past 1 and deepens the negative specular, which darkens Augusta's long hair.
+    let grazing = 1.0 - min(dot(n, v), 1.0);
+    let fresnel = f0 + (1.0 - f0) * (grazing * grazing * grazing * grazing * grazing);
     let highlight = lit * mix(spec, metallicSpec, metal) * fresnel;
     let irradiance = lit * direct + highlight + rim * 0.4 * chroma(rimTint, strength) + chroma(ambientTint, strength);
     return max(vec3f(0.0), albedo * irradiance * mix(vec3f(1.0), unlit, shadow));

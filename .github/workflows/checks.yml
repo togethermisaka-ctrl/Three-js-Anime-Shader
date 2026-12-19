@@ -48,7 +48,7 @@ jobs:
         run: npm run compare
         env:
           COMPARE_SIZE: 600
-          COMPARE_MAX_DIFF: 7
+          COMPARE_MAX_DIFF: 5
       - uses: actions/upload-artifact@v4
         if: always()
         with:
