@@ -159,15 +159,24 @@ export class Studio {
 
     private frames = 0;
     private statsStart = 0;
+    // True while the GPU still works on the last submitted frame.
+    private inFlight = false;
     private tick = (now: number) => {
         if (this.disposed) return;
-        const dt = Math.min(0.05, Math.max(0, (now - this.previous) / 1000));
-        this.previous = now;
         try {
             this.controls.update();
-            if (this.dirty || this.settings.playing || this.settings.rotating) {
+            // On a GPU slower than the display, drop frames instead of queueing them: queued
+            // frames add input lag and delay snapshots, which wait for the whole queue.
+            if (!this.inFlight && (this.dirty || this.settings.playing || this.settings.rotating)) {
+                const dt = Math.min(0.05, Math.max(0, (now - this.previous) / 1000));
+                this.previous = now;
                 this.draw(dt);
                 this.frames++;
+                this.inFlight = true;
+                const done = () => { this.inFlight = false; };
+                this.gpu.gpu.queue.onSubmittedWorkDone().then(done, done);
+            } else if (!this.inFlight) {
+                this.previous = now;
             }
             if (now - this.statsStart >= 1000) {
                 this.onStats?.(Math.round(this.frames * 1000 / (now - this.statsStart)));

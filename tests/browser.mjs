@@ -85,7 +85,7 @@ async function inspect(bytes) {
 }
 
 async function download(id, mode = "shaded", name = id + "-" + mode) {
-    const event = page.waitForEvent("download");
+    const event = page.waitForEvent("download", { timeout: 120_000 }); // slow software GPUs
     await page.click("#save");
     const file = await event;
     assert.equal(file.suggestedFilename(), id + "-" + mode + ".png");

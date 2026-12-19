@@ -73,6 +73,10 @@ bloom on her bright metal and crest, plus the bracers.
   test and the parity compare (Playwright's Chromium + SwiftShader, `COMPARE_MAX_DIFF=7`) on
   every push and uploads `test-results/`. Installed Chrome stable never delivered the PNG export
   download under SwiftShader, so CI uses the same Chromium as local runs.
+- Frame pacing: the render loop skips a frame while the GPU is still busy with the previous one
+  (`queue.onSubmittedWorkDone`). On GPUs slower than the display this drops frames instead of
+  queueing them, which removes the growing input lag and the long snapshot/PNG export waits
+  (on a CI runner at 1 FPS the export took over 30 s). Fast GPUs are unaffected.
 - World matrices are updated once per frame (`scene.matrixWorldAutoUpdate = false`; the
   character updates its own root) instead of once per render call, i.e. five skeleton
   traversals per frame become one. Compare output is unchanged.
