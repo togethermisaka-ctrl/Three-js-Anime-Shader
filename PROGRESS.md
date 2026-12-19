@@ -21,7 +21,7 @@ what is left. Newest work first.
   shoulder and grade); `gpu/src/props.ts` samples the textures in TSL, attaches the prop's
   `Root` to `Bone_Piao082_R` with the WebGL transform and plays its clip. Props draw only in
   the color pass.
-- Shorekeeper: IoU 0.957 → 0.997, mean Δ 2.98 → 1.53 (table below).
+- Shorekeeper: IoU 0.957 → 0.997, mean Δ 2.98 → 1.50 (table below).
 
 ### Captures are deterministic now (both renderers)
 
@@ -87,7 +87,9 @@ bloom on her bright metal and crest, plus the bracers.
 
 Verification for this batch: `npm run typecheck` pass, `npm test` 24/24, `npm run build` pass,
 `npm run test:browser` pass (SwiftShader), `npm run compare` table above, WebGL captures
-pixel-identical before/after the WebGL-side refactors.
+pixel-identical before/after the WebGL-side refactors. GitHub Actions run for `d319d49`: all
+steps green, and its parity numbers are identical to the local table (same values on a
+different machine).
 
 ## 2026-12-19 · Claude Code session: parity tooling, parity fixes, generic glTF
 
