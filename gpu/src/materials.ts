@@ -4,7 +4,7 @@ import {
     modelViewMatrix, normalLocal, normalViewGeometry, positionLocal, positionView,
     positionViewDirection, screenUV, smoothstep, tangentView, texture, uv, vec2, vec3, vec4,
 } from "three/tsl";
-import { body, depth, face, hair, lighting, outline, special } from "./bindings";
+import { body, depth, eyes, face, hair, lighting, outline, special } from "./bindings";
 import type { Bands, MaterialSpec, Profile, RGB } from "./catalog";
 import type { Textures } from "./textures";
 import type { Targets } from "./targets";
@@ -57,7 +57,7 @@ function surface(spec: MaterialSpec, profile: Profile, maps: Textures, targets: 
     const mat = material(spec.label);
     const { kind } = spec;
     const mask = spec.visibility && texture(maps.get(spec.visibility), uv()).g;
-    const st = spec.parallax ? face.eyeCoords({
+    const st = spec.parallax ? eyes.eyeCoords({
         st: uv(), v: view, t: tangentView, b: bitangent,
         mask: texture(maps.get(spec.parallax), uv()).g, amount: spec.eyeDepth ?? 0,
     }) : kind === "fur" ? uv(2) : kind === "tacet" ? texcoord(spec.uvSet) : uv();
@@ -153,8 +153,7 @@ function surface(spec: MaterialSpec, profile: Profile, maps: Textures, targets: 
     });
     if (kind === "face" || (spec.part === "Bangs" && profile.headwear)) {
         const [brightness, saturation] = spec.shadowGrade ?? [0.75, 1.5];
-        rgb = mix(rgb, lighting.chroma({ rgb: rgb.mul(brightness), amount: saturation }),
-            visibility.oneMinus().mul(unshadowed.oneMinus()));
+        rgb = lighting.gradeShadow({ rgb, brightness, saturation, visibility, unshadowed });
     }
     if (spec.emission) {
         rgb = rgb.mul(mix(white, vec3(...spec.emission).mul(1.1), base.a.greaterThanEqual(0.8).select(0.97, 0)));
@@ -195,7 +194,7 @@ function surface(spec: MaterialSpec, profile: Profile, maps: Textures, targets: 
     let overlay;
     if (spec.faceMask || spec.eyeMask) {
         overlay = material("Overlay " + spec.label);
-        overlay.fragmentNode = face.eyeOverlay({
+        overlay.fragmentNode = eyes.eyeOverlay({
             rgb: base.rgb.add(highlight),
             mask: spec.faceMask ? texture(maps.get(spec.faceMask), uv()).r : 0,
             brow: spec.eyebrows ? texture(maps.get(spec.eyebrows), uv()).r : 0,

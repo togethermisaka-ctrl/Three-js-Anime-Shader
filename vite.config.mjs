@@ -1,10 +1,33 @@
 import { cp, readdir, readFile } from "node:fs/promises";
-import { join } from "node:path";
-import { defineConfig } from "vite";
+import { join, resolve } from "node:path";
+import { defineConfig, normalizePath } from "vite";
+import { updateBindings } from "./scripts/shader-linker.mjs";
 import { createCatalog } from "./scripts/catalog.mjs";
 import { chars } from "./src/config/chars.js";
 import { prepareModel, preparePropModel } from "./scripts/models.mjs";
 import { props } from "./src/config/props.js";
+
+// The generated TS file is the sole module imported by Three.js. Rebuild it
+// on source edits too, including changes to nested WGSL libraries.
+export function shaderUpdates(root = resolve("gpu")) {
+    const dir = normalizePath(resolve(root, "shaders")) + "/";
+    let pending = Promise.resolve();
+    return {
+        name: "wgsl-bindings",
+        apply: "serve",
+        async configureServer() {
+            await updateBindings({ root });
+        },
+        async hotUpdate({ file }) {
+            if (this.environment.name !== "client" || !normalizePath(file).startsWith(dir) || !file.endsWith(".wgsl")) return;
+            const job = pending.then(() => updateBindings({ root }));
+            pending = job.catch(() => {});
+            await job;
+            // Vite reloads the page when bindings.ts actually changes.
+            return [];
+        },
+    };
+}
 
 // Models, animations and textures are addressed by name at runtime.
 export default defineConfig(async () => {
@@ -19,8 +42,7 @@ export default defineConfig(async () => {
             __TEXTURE_FILES__: JSON.stringify(textures.map(path => path.replaceAll("\\", "/"))),
             __GPU_CATALOG__: JSON.stringify(createCatalog()),
         },
-        // WGSL is linked into gpu/src/bindings.ts by npm run shaders, so no WGSL loader is needed here.
-        plugins: [{
+        plugins: [shaderUpdates(), {
             name: "character-models",
             configureServer(server) {
                 server.middlewares.use(async (req, res, next) => {

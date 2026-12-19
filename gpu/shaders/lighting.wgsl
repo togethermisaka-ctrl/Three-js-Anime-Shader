@@ -28,6 +28,11 @@ export fn shadeSurface(
     return max(vec3f(0.0), albedo * irradiance * mix(vec3f(1.0), unlit, shadow));
 }
 
+export fn gradeShadow(rgb: vec3f, brightness: f32, saturation: f32, visibility: f32, unshadowed: f32) -> vec3f {
+    let amount = (1.0 - visibility) * (1.0 - unshadowed);
+    return mix(rgb, chroma(rgb * brightness, saturation), amount);
+}
+
 // Output is display encoded. The composer writes to a linear canvas with no second sRGB conversion.
 export fn grade(rgb: vec3f, exposure: f32, saturation: f32) -> vec3f {
     return chroma(pow(gtCurve(rgb * exposure), vec3f(1.0 / 1.55)), saturation);

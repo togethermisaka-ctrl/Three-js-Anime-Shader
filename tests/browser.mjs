@@ -122,8 +122,34 @@ async function testStudio() {
     page = watch(await browser.newPage({
         viewport: { width: 1440, height: 900 }, reducedMotion: "no-preference",
     }));
+    // Measure what Three actually submits to WebGPU, including generated wrappers.
+    await page.addInitScript(() => {
+        if (!globalThis.GPUDevice) return;
+        const create = GPUDevice.prototype.createShaderModule;
+        window.shaderStats = [];
+        GPUDevice.prototype.createShaderModule = function (descriptor) {
+            const code = descriptor.code;
+            const names = [...code.matchAll(/\bfn\s+(_vgsl_\w+)/g)].map(m => m[1]);
+            window.shaderStats.push({ label: descriptor.label, length: code.length, names });
+            return create.call(this, descriptor);
+        };
+    });
     await page.goto(gpu.href, { waitUntil: "domcontentloaded" });
     await ready("Denia");
+    const stats = await page.evaluate(() => window.shaderStats);
+    const includes = stats.filter(s => s.names.length);
+    assert.ok(includes.some(s => s.names.some(n => n.endsWith("__eyeCoords"))));
+    assert.ok(includes.some(s => s.names.some(n => n.endsWith("__gaussianBlur"))));
+    for (const { label, names } of includes) {
+        assert.equal(names.length, new Set(names).size, `${label}: duplicate WGSL declaration`);
+        if (names.some(n => n.endsWith("__outlinePosition"))) {
+            assert.ok(names.every(n => n.startsWith("_vgsl_outline__")), `${label}: unexpected vertex dependencies`);
+        }
+        if (names.some(n => n.startsWith("_vgsl_bloom__"))) {
+            assert.ok(names.every(n => n.startsWith("_vgsl_bloom__")), `${label}: unrelated shading in bloom`);
+        }
+    }
+    console.log(`Denia WGSL · ${stats.length} modules · ${stats.reduce((sum, s) => sum + s.length, 0)} characters`);
     const adapter = await page.evaluate(async () => {
         const a = await navigator.gpu.requestAdapter();
         return [a.info?.vendor, a.info?.architecture, a.info?.isFallbackAdapter];
