@@ -1,13 +1,12 @@
 import { cp, readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { defineConfig } from "vite";
-import { wgslVitePlugin } from "@vgpu/wgsl/loader-vite";
 import { createCatalog } from "./scripts/catalog.mjs";
 import { chars } from "./src/config/chars.js";
 import { prepareModel } from "./scripts/models.mjs";
 
 // Models, animations and textures are addressed by name at runtime.
-export default defineConfig(async ({ command }) => {
+export default defineConfig(async () => {
     const textures = await readdir("assets/models/textures", { recursive: true });
     return {
         base: "./",
@@ -19,8 +18,8 @@ export default defineConfig(async ({ command }) => {
             __TEXTURE_FILES__: JSON.stringify(textures.map(path => path.replaceAll("\\", "/"))),
             __GPU_CATALOG__: JSON.stringify(createCatalog()),
         },
-        // Omit source-path comments from production WGSL while preserving exported names.
-        plugins: [wgslVitePlugin({ minify: command === "build" ? { whitespace: true } : false }), {
+        // WGSL is linked into gpu/src/bindings.ts by npm run shaders, so no WGSL loader is needed here.
+        plugins: [{
             name: "character-models",
             configureServer(server) {
                 server.middlewares.use(async (req, res, next) => {

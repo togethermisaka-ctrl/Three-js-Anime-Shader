@@ -10,7 +10,12 @@ export fn rimLight(depthMap: texture_2d<f32>, st: vec2f, depth: f32, n: vec3f, l
     let nl = max(dot(n, l), 0.0);
     let facing = max(0.8 - max(dot(n, v), 0.0), 0.0);
     let backlight = smoothstep(0.0, 1.0, (-0.5 - dot(l, v)) * 2.0);
-    let reach = ((nl + 1.0) * 0.00375 + 0.0075) * facing * (backlight + 1.0);
+    // Narrow the rim as the camera moves away (distances in centimetres, as in the reference).
+    let cm = min(depth * 100.0, 3000.0);
+    var fade = (3000.0 - cm) / 3000.0;
+    fade *= fade; fade *= fade; fade *= fade;
+    let near = 0.5 * ((50.0 - min(cm, 50.0)) * 0.02 - 1.0 + fade);
+    let reach = ((nl + 1.0) * 0.00375 + 0.0075) * facing * (backlight + 1.0) * (near + 1.0);
     let delta = n.xy * inverseSqrt(max(dot(n.xy, n.xy), 0.000001)) * vec2f(1.0, -0.5);
     let other = depthAt(depthMap, st + delta * width * reach);
     let gap = select(other - depth, 1000.0, other <= 0.001);

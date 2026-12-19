@@ -69,6 +69,14 @@ export interface MaterialSpec {
     sparkle?: string;
     milk?: string;
     milkMask?: string;
+    /** Texture coordinate set for unlit Tacet marks: 0 is uv, 4 is the FBX layer 4 (texcoord_4). */
+    uvSet?: number;
+    /** Tiling of the _FX star layer and of the milky-way pattern. */
+    starTiling?: number;
+    /** Keep the vertex normal; the normal map then only provides the metal mask. */
+    flatNormal?: boolean;
+    /** Brightness and saturation of screen-space shadows cast by bangs or headwear. */
+    shadowGrade?: [number, number];
 }
 
 export interface Profile {

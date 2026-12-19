@@ -1,9 +1,8 @@
 import { gtCurve, chroma } from "./common/tone.wgsl";
+import { smootherstep } from "./common/math.wgsl";
 
 export fn diffuseBand(nl: f32, occlusion: f32) -> f32 {
-    let x = clamp(nl * 2.5, 0.0, 1.0);
-    let band = x * x * x * (x * (x * 6.0 - 15.0) + 10.0);
-    return band * smoothstep(0.0, 0.2, occlusion);
+    return smootherstep(0.0, 0.4, nl) * smoothstep(0.0, 0.2, occlusion);
 }
 
 export fn shadeSurface(
@@ -18,7 +17,7 @@ export fn shadeSurface(
     let nh = clamp(dot(n, halfVec) * inverseSqrt(max(dot(halfVec, halfVec), 1e-6)), 0.0, 1.0);
     let nhSpec = pow(nh, 20.0) * (invRough + 0.03) * direct;
     let spec = (-0.3 + clamp((nhSpec - 0.01) / 0.51, 0.0, 1.0) * 5.52) * 0.1 * (invRough + 1.0);
-    let ramp = 1.07 - smoothstep(0.3, 1.0, cap.a) * 3.65 - shadow;
+    let ramp = 1.07 - smootherstep(0.3, 1.0, cap.a) * 3.65 - shadow;
     let metallicSpec = mix(ramp * (1.0 - invRough), 1.5, step(0.99, ramp) * invRough) * mix(1.0, 0.2, shadow);
     let albedo = rgb * mix(vec3f(1.0), chroma(cap.rgb, 0.0), metal) * (1.0 + metal * brightness);
     let f0 = mix(vec3f(0.04), albedo, metal);

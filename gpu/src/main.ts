@@ -63,22 +63,33 @@ function showProfile() {
     legacyLink();
 }
 
-async function load(id: string) {
+function showCustom(name: string) {
+    get("character-title").textContent = name;
+    pressed("[data-profile]", "profile", "");
+    outfit.replaceChildren(new Option("自定义模型", ""));
+    outfit.disabled = true;
+}
+
+async function load(id: string, model?: { source: ArrayBuffer | string; name: string }) {
     if (fatal) return;
     current = id;
-    showProfile();
+    if (model) showCustom(model.name); else showProfile();
     save.disabled = true;
     delete document.body.dataset.ready;
     loading.hidden = false;
-    status.textContent = "正在加载 " + catalog.models[current].character;
+    status.textContent = "正在加载 " + (model?.name ?? catalog.models[current].character);
     try {
-        const info = await studio.load(id);
+        const info = await (model ? studio.loadModel(model.source, model.name) : studio.load(id));
         if (fatal || !info || current !== id) return;
-        get("counts").textContent = `${info.triangles.toLocaleString("en-US")} 三角面　·　${catalog.models[id].materials.length} 材质`;
+        get("counts").textContent = `${info.triangles.toLocaleString("en-US")} 三角面　·　${info.materials} 材质`;
         loading.hidden = true;
         save.disabled = false;
         document.body.dataset.profile = id;
         document.body.dataset.ready = "true";
+        if (model) {
+            document.title = `${model.name} · Anime Shader`;
+            return;
+        }
         const url = new URL(location.href);
         if (url.searchParams.has("char") || url.searchParams.has("character") || id !== "Denia") {
             url.searchParams.set("char", id);
@@ -87,8 +98,42 @@ async function load(id: string) {
         }
         document.title = `${catalog.models[id].character} · Anime Shader`;
     } catch (e) {
-        if (id === current && !(e instanceof DOMException && e.name === "AbortError")) fail(e);
+        if (id !== current || (e instanceof DOMException && e.name === "AbortError")) return;
+        // A bad user file should not take the studio down: report it and return to a profile.
+        if (model) {
+            console.error(e);
+            status.textContent = "模型导入失败 · " + (e instanceof Error ? e.message : String(e));
+            setTimeout(() => { if (current === id) void load("Denia"); }, 2500);
+        } else fail(e);
     }
+}
+
+let imports = 0;
+function importModel(source: ArrayBuffer | string, name: string) {
+    void load(`custom-${++imports}`, { source, name: name.replace(/\.(glb|gltf)$/i, "") || "模型" });
+}
+
+function setupImport() {
+    const input = get<HTMLInputElement>("file");
+    get("import").onclick = () => input.click();
+    get("sample").onclick = () => importModel(asset("samples/toon-sample.glb"), "toon-sample");
+    input.onchange = async () => {
+        const file = input.files?.[0];
+        input.value = "";
+        if (file) importModel(await file.arrayBuffer(), file.name);
+    };
+    viewport.ondragover = e => {
+        if (!e.dataTransfer?.types.includes("Files")) return;
+        e.preventDefault();
+        viewport.dataset.dropping = "";
+    };
+    viewport.ondragleave = () => delete viewport.dataset.dropping;
+    viewport.ondrop = async e => {
+        e.preventDefault();
+        delete viewport.dataset.dropping;
+        const file = e.dataTransfer?.files[0];
+        if (file && /\.(glb|gltf)$/i.test(file.name)) importModel(await file.arrayBuffer(), file.name);
+    };
 }
 
 type Slider = "angle" | "exposure" | "saturation" | "outline" | "rim" | "glow";
@@ -160,7 +205,7 @@ function setupPanel() {
         btn.title = id;
         btn.dataset.profile = id;
         btn.setAttribute("aria-label", id);
-        btn.onclick = () => { if (id !== catalog.models[current].character) void load(id); };
+        btn.onclick = () => { if (id !== catalog.models[current]?.character) void load(id); };
         btn.append(img);
         get("characters").append(btn);
     }
@@ -234,7 +279,13 @@ async function startStudio() {
     Object.assign(studio.settings, start);
     setupViewport();
     displaySettings();
-    await load(current);
+    setupImport();
+    // ?model=<url> opens a glTF/GLB file directly (same origin, or a server that allows CORS).
+    const model = params.get("model");
+    if (model) {
+        const name = decodeURIComponent(new URL(model, location.href).pathname.split("/").pop() ?? "model");
+        await load("custom", { source: new URL(model, location.href).href, name: name.replace(/\.(glb|gltf)$/i, "") });
+    } else await load(current);
     if (!fatal) inspector.inert = false;
 }
 void startStudio().catch(fail);

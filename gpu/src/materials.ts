@@ -19,7 +19,12 @@ const bitangent = normal.cross(tangentView).normalize().mul(attribute("tangent",
 const white = vec3(1);
 const black = vec3(0);
 
-function material(name: string) {
+function texcoord(set = 0): Node<"vec2"> {
+    if (set === 0) return uv();
+    return set <= 3 ? uv(set) : attribute(`texcoord_${set}`, "vec2");
+}
+
+export function material(name: string) {
     const mat = new MeshBasicNodeMaterial();
     mat.name = name;
     return mat;
@@ -55,11 +60,19 @@ function surface(spec: MaterialSpec, profile: Profile, maps: Textures, targets: 
     const st = spec.parallax ? face.eyeCoords({
         st: uv(), v: view, t: tangentView, b: bitangent,
         mask: texture(maps.get(spec.parallax), uv()).g, amount: spec.eyeDepth ?? 0,
-    }) : kind === "fur" ? uv(2) : uv();
+    }) : kind === "fur" ? uv(2) : kind === "tacet" ? texcoord(spec.uvSet) : uv();
     const base = texture(maps.get(spec.base, "color"), st);
+    if (kind === "tacet") {
+        // Unlit decal, as in the WebGL reference.
+        mat.transparent = true;
+        mat.fragmentNode = vec4(lighting.inspectMode({
+            color: base.rgb, albedo: base.rgb, n: normal, depth: viewDepth, distance: u.distance, mode: u.mode,
+        }), base.a);
+        return { mat, overlay: undefined };
+    }
     const highlight = spec.highlight ? texture(maps.get(spec.highlight), uv()).a : float(0);
     const packed = spec.normal ? texture(maps.get(spec.normal), uv()) : vec4(0.5, 0.5, 0, 0);
-    const n = spec.normal ? body.mappedNormal({
+    const n = spec.normal && !spec.flatNormal ? body.mappedNormal({
         n: normal, t: tangentView, b: bitangent, packed: packed.rg,
     }) : normal;
     const nl = dot(n, u.light).max(0);
@@ -68,6 +81,8 @@ function surface(spec: MaterialSpec, profile: Profile, maps: Textures, targets: 
     const diffuse = lighting.diffuseBand({ nl, occlusion: ao });
     let direct: Scalar = diffuse;
     let visibility: Scalar = float(1);
+    // Light before screen-space shadows; their tint is strongest where the surface was lit.
+    let unshadowed: Scalar = float(1);
     let albedo: RGBNode = base.rgb;
     let metal: Scalar = float(0);
     let cap: Node<"vec4"> = vec4(1);
@@ -88,6 +103,7 @@ function surface(spec: MaterialSpec, profile: Profile, maps: Textures, targets: 
                     depthMap: texture(targets.hat.texture), st: screenUV,
                     depth: viewDepth, distance: profile.headwear,
                 }), u.shadows);
+                unshadowed = direct;
                 direct = direct.mul(visibility);
             }
         }
@@ -100,7 +116,8 @@ function surface(spec: MaterialSpec, profile: Profile, maps: Textures, targets: 
             depthMap: texture(targets.bangs.texture), st: screenUV, depth: viewDepth,
             n, l: u.light, mask: texture(maps.get(spec.faceMask), uv()).r,
         }), u.shadows);
-        direct = direct.mul(face.faceShade({ sdf, n, l: u.light, width: spec.width ?? 0.025 })).mul(visibility);
+        unshadowed = direct.mul(face.faceShade({ sdf, n, l: u.light, width: spec.width ?? 0.025 }));
+        direct = unshadowed.mul(visibility);
     } else if (kind === "body") {
         const ftm = spec.ftm ? texture(maps.get(spec.ftm), uv()).g : float(0);
         if (spec.normal && spec.matcap) {
@@ -125,9 +142,6 @@ function surface(spec: MaterialSpec, profile: Profile, maps: Textures, targets: 
         mat.depthWrite = false;
         mat.side = DoubleSide;
         alpha = base.r.mul(dot(n, view).abs().oneMinus().max(0).pow(3.25));
-    } else if (kind === "tacet") {
-        mat.transparent = true;
-        alpha = base.a;
     }
     const rim = depth.rimLight({
         depthMap: texture(targets.depth.texture), st: screenUV, depth: viewDepth, n, l: u.light, v: view, width: u.rim,
@@ -138,7 +152,9 @@ function surface(spec: MaterialSpec, profile: Profile, maps: Textures, targets: 
         metal, cap, brightness: spec.metallicBrightness ?? 1,
     });
     if (kind === "face" || (spec.part === "Bangs" && profile.headwear)) {
-        rgb = mix(rgb, lighting.chroma({ rgb: rgb.mul(0.75), amount: 1.5 }), visibility.oneMinus().mul(direct.oneMinus()));
+        const [brightness, saturation] = spec.shadowGrade ?? [0.75, 1.5];
+        rgb = mix(rgb, lighting.chroma({ rgb: rgb.mul(brightness), amount: saturation }),
+            visibility.oneMinus().mul(unshadowed.oneMinus()));
     }
     if (spec.emission) {
         rgb = rgb.mul(mix(white, vec3(...spec.emission).mul(1.1), base.a.greaterThanEqual(0.8).select(0.97, 0)));
@@ -146,7 +162,7 @@ function surface(spec: MaterialSpec, profile: Profile, maps: Textures, targets: 
     rgb = lighting.grade({ rgb: rgb.add(highlight), exposure: u.exposure, saturation: u.saturation });
     const scroll = vec2(u.time, u.time.negate()).mul(spec.speed ?? -0.04);
     if (spec.sparkle && spec.milk) {
-        const noise = texture(maps.get(spec.milk, "pattern"), view.xy.mul(4).add(scroll)).rgb;
+        const noise = texture(maps.get(spec.milk, "pattern"), view.xy.mul(spec.starTiling ?? 4).add(scroll)).rgb;
         const spark = texture(maps.get(spec.sparkle, "mask"), view.xy.mul(8).add(scroll)).r;
         const amount = kind === "fx" ? float(1) : spec.milkMask ? texture(maps.get(spec.milkMask), uv()).g : float(0);
         const stars = special.starField({ rgb: base.rgb, noise, spark, mask: amount,
@@ -155,11 +171,16 @@ function surface(spec: MaterialSpec, profile: Profile, maps: Textures, targets: 
     }
     if (spec.sparkle && spec.fx) {
         const fx = texture(maps.get(spec.fx, "pattern"));
-        const red = fx.sample(uv().mul(5).add(scroll)).r;
+        const stars = uv().mul(spec.starTiling ?? 4);
         const opacity = fx.sample(uv()).a;
-        rgb = kind === "hair" ? special.hairSparkle({ rgb, red, opacity,
-            spark: texture(maps.get(spec.sparkle, "mask"), view.xy.mul(viewDepth).div(6).add(scroll)).r,
-        }) : rgb.add(red.mul(opacity));
+        if (kind === "hair") {
+            // Fixed star mask; the sparkle drifts with the view and partly follows the stars.
+            const drift = mix(view.xy.mul(viewDepth).div(6).add(scroll), stars.add(scroll), 0.75);
+            rgb = special.hairSparkle({ rgb, red: fx.sample(stars).r, opacity,
+                spark: texture(maps.get(spec.sparkle, "mask"), drift).r });
+        } else {
+            rgb = rgb.add(fx.sample(stars.add(scroll)).r.mul(opacity));
+        }
     }
     const final = lighting.inspectMode({
         color: rgb, albedo: base.rgb, n, depth: viewDepth, distance: u.distance, mode: u.mode,
@@ -217,7 +238,7 @@ function ink(spec: MaterialSpec, maps: Textures, u: Uniforms, hasColor: boolean)
     return mat;
 }
 
-function depthMaterial(mask?: Scalar) {
+export function depthMaterial(mask?: Scalar) {
     const mat = material("View distance");
     mat.side = DoubleSide;
     mat.fragmentNode = Fn(() => {

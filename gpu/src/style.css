@@ -227,3 +227,7 @@ footer svg { width: 15px; }
 body[data-capture] .appbar, body[data-capture] #inspector, body[data-capture] #viewport > :not(canvas) { display: none !important; }
 body[data-capture] #viewport { position: fixed; inset: 0; background: none; }
 body[data-capture] #viewport::before { display: none; }
+
+.import { margin-top: 12px; }
+#viewport[data-dropping]::after { content: "松开以导入模型"; position: absolute; inset: 12px; display: grid; place-items: center;
+    border: 2px dashed var(--accent); border-radius: 14px; color: var(--accent); font-weight: 600; background: #ffffffb0; z-index: 5; }

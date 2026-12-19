@@ -1,3 +1,5 @@
+import { smootherstep } from "./common/math.wgsl";
+
 export fn mappedNormal(n: vec3f, t: vec3f, b: vec3f, packed: vec2f) -> vec3f {
     let xy = packed * 2.0 - 1.0;
     let z = sqrt(max(1e-6, 1.0 - dot(xy, xy)));
@@ -12,12 +14,12 @@ export fn matcapCoords(n: vec3f, v: vec3f, l: vec3f) -> vec2f {
 
 export fn metalMask(pack: vec4f, mask: f32, useAlpha: f32) -> f32 {
     let inv = (1.0 - pack.a) * useAlpha;
-    return max(max(pack.b * step(0.5, pack.b), inv * step(0.425, inv)), smoothstep(0.7, 1.0, mask));
+    return max(max(pack.b * step(0.5, pack.b), inv * step(0.425, inv)), smootherstep(0.7, 1.0, mask));
 }
 
 export fn scatter(rgb: vec3f, nl: f32, diffuse: f32, skin: f32, metal: f32,
                   fabricTint: vec3f, skinTint: vec3f, midTint: vec3f) -> vec3f {
     let tint = mix(fabricTint, skinTint, skin) * midTint;
-    let amount = clamp((diffuse - smoothstep(0.0, 0.5, nl)) * 3.0 - metal, 0.0, 1.0);
+    let amount = clamp((diffuse - smootherstep(0.0, 0.5, nl)) * 3.0 - metal, 0.0, 1.0);
     return mix(rgb, tint, select(0.0, amount, dot(tint, tint) > 0.0));
 }

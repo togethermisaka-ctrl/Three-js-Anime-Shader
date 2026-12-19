@@ -1,4 +1,4 @@
-import { AnimationMixer, MathUtils, SkinnedMesh, Vector3, type MeshBasicNodeMaterial } from "three/webgpu";
+import { AnimationMixer, MathUtils, SkinnedMesh, Vector3, type Object3D } from "three/webgpu";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { asset, type Profile } from "./catalog";
@@ -7,9 +7,29 @@ import { Textures } from "./textures";
 import type { Targets } from "./targets";
 import type { Uniforms } from "./uniforms";
 
-export type Character = Awaited<ReturnType<typeof loadCharacter>>;
+/** Render passes, in drawing order. Each depends only on attachments written before it. */
+export type Pass = "depth" | "bangs" | "hat" | "eyes" | "color";
 
-export async function loadCharacter(profile: Profile, targets: Targets, u: Uniforms, signal: AbortSignal) {
+/** What the studio needs from a loaded model, whether from the catalog or a generic glTF file. */
+export interface Character {
+    root: Object3D;
+    /** Passes this model draws besides depth and color. */
+    passes: Set<Pass>;
+    cameraPosition: Vector3;
+    referencePosition: Vector3;
+    target: Vector3;
+    distance: number;
+    triangles: number;
+    materialCount: number;
+    clips: number;
+    /** Advance animation; returns the visibility of the eyes through the bangs. */
+    update(dt: number, camera: Vector3): number;
+    reset(): void;
+    choose(pass: Pass, showLines?: boolean): void;
+    dispose(): void;
+}
+
+export async function loadCharacter(profile: Profile, targets: Targets, u: Uniforms, signal: AbortSignal): Promise<Character> {
     const maps = new Textures();
     const response = await fetch(asset("gpu/" + profile.model + ".glb"), { signal });
     if (!response.ok || response.status === 204) throw new Error(`模型读取失败 · HTTP ${response.status}`);
@@ -72,7 +92,9 @@ export async function loadCharacter(profile: Profile, targets: Targets, u: Unifo
     }
 
     return {
-        profile, root, mesh, lines, materials, cameraPosition, referencePosition, target,
+        root, cameraPosition, referencePosition, target,
+        passes: new Set<Pass>(["bangs", "eyes", ...(profile.headwear ? ["hat" as const] : [])]),
+        materialCount: profile.materials.length,
         triangles: (geometry.index?.count ?? geometry.attributes.position.count) / 3,
         distance: cameraPosition.distanceTo(target),
         clips: gltf.animations.length,
@@ -90,8 +112,8 @@ export async function loadCharacter(profile: Profile, targets: Targets, u: Unifo
             head.quaternion.identity();
             head.rotation[profile.headAxis] = profile.headOffset;
         },
-        choose(pass: MeshBasicNodeMaterial[], showLines = false) {
-            mesh.material = pass;
+        choose(pass: Pass, showLines = false) {
+            mesh.material = materials[pass];
             lines.visible = showLines;
         },
         dispose,

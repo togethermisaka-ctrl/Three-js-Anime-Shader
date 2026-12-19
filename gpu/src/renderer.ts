@@ -3,7 +3,8 @@ import { LinearSRGBColorSpace, MathUtils, PerspectiveCamera, Scene, Vector2, Web
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { init, type Gpu } from "vgpu";
 import { catalog } from "./catalog";
-import { loadCharacter, type Character } from "./character";
+import { loadCharacter, type Character, type Pass } from "./character";
+import { loadGeneric } from "./generic";
 import { Targets } from "./targets";
 import { postprocessing } from "./post";
 import { createUniforms } from "./uniforms";
@@ -73,13 +74,24 @@ export class Studio {
         this.renderer.setSize(w, h, false);
         const size = this.renderer.getDrawingBufferSize(new Vector2());
         this.targets.resize(size.x, size.y);
+        this.post.resize(size.x, size.y);
         this.invalidate();
     };
 
-    async load(id: string) {
+    /** Load a profile from the catalog. */
+    load(id: string) {
+        return this.show(signal => loadCharacter(catalog.models[id], this.targets, this.uniforms, signal));
+    }
+
+    /** Load any glTF/GLB model with the generic toon material adapter. */
+    loadModel(source: ArrayBuffer | string, name: string) {
+        return this.show(signal => loadGeneric(source, name, this.targets, this.uniforms, signal));
+    }
+
+    private async show(create: (signal: AbortSignal) => Promise<Character>) {
         this.request?.abort();
         const next = this.request = new AbortController();
-        const character = await loadCharacter(catalog.models[id], this.targets, this.uniforms, next.signal);
+        const character = await create(next.signal);
         if (next.signal.aborted) { character.dispose(); return; }
         this.character?.dispose();
         this.character = character;
@@ -98,7 +110,7 @@ export class Studio {
         if (next.signal.aborted) return;
         this.previous = performance.now();
         if (!this.frame) this.frame = requestAnimationFrame(this.tick);
-        return { triangles: character.triangles, clips: character.clips };
+        return { triangles: character.triangles, clips: character.clips, materials: character.materialCount };
     }
 
     sync() {
@@ -161,7 +173,6 @@ export class Studio {
         if (!c) return;
         this.dirty = false;
         const { renderer, camera, uniforms: u, targets, settings } = this;
-        const { materials } = c;
         const timeStep = settings.playing ? dt : 0;
         u.time.value += timeStep;
         const distance = this.controls.getDistance();
@@ -179,17 +190,17 @@ export class Studio {
         const visibility = c.update(timeStep, camera.position);
         u.eyes.value = settings.overlay ? visibility : 0;
 
-        const render = (target: RenderTarget, pass: typeof materials.color, lines = false) => {
+        const render = (target: RenderTarget, pass: Pass, lines = false) => {
             c.choose(pass, lines);
             renderer.setRenderTarget(target);
             renderer.render(this.scene, camera);
         };
         // Each attachment is populated before a dependent material samples it.
-        render(targets.depth, materials.depth);
-        render(targets.bangs, materials.bangs);
-        if (c.profile.headwear) render(targets.hat, materials.hat);
-        render(targets.eyes, materials.eyes);
-        render(targets.color, materials.color, settings.outline > 0 && settings.mode === 0);
+        render(targets.depth, "depth");
+        if (c.passes.has("bangs")) render(targets.bangs, "bangs");
+        if (c.passes.has("hat")) render(targets.hat, "hat");
+        if (c.passes.has("eyes")) render(targets.eyes, "eyes");
+        render(targets.color, "color", settings.outline > 0 && settings.mode === 0);
         this.post.render(renderer);
     }
 

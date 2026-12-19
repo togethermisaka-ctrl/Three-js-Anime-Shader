@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { chromium } from "playwright-core";
+import { launch } from "./launch.mjs";
 import { preview } from "vite";
 import { createCatalog } from "../scripts/catalog.mjs";
 
@@ -200,6 +200,26 @@ async function testStudio() {
     await page.close();
 }
 
+async function testGeneric() {
+    page = watch(await browser.newPage({ viewport: { width: 1200, height: 760 } }));
+    await page.goto(new URL("?model=../assets/samples/toon-sample.glb", gpu).href, { waitUntil: "domcontentloaded" });
+    await page.waitForFunction(() => document.body.dataset.error || document.body.dataset.ready);
+    assert.equal(await page.locator("body").getAttribute("data-error"), null, errors.join("\n"));
+    assert.equal(await page.locator("#character-title").textContent(), "toon-sample");
+    assert.equal(await page.isDisabled("#outfit"), true);
+    const s = await download("custom", "shaded", "generic-url");
+    assert.ok(s.chroma > 20, "Generic materials lost their colours");
+    // The file picker path, then back to a catalog profile.
+    await page.setInputFiles("#file", "assets/samples/toon-sample.glb");
+    await page.waitForFunction(() => document.body.dataset.ready && document.body.dataset.profile === "custom-1");
+    await download("custom-1", "shaded", "generic-file");
+    await page.click('[data-profile="Iuno"]');
+    await ready("Iuno");
+    assert.deepEqual(errors, []);
+    await page.close();
+    console.log(`Generic glTF rendered · ${Math.round(s.solid * 100)}% opaque · chroma ${s.chroma.toFixed(1)}`);
+}
+
 async function testFallback() {
     page = watch(await browser.newPage({ viewport: { width: 1280, height: 800 } }));
     await page.addInitScript(() => Object.defineProperty(navigator, "gpu", { value: undefined }));
@@ -240,16 +260,9 @@ async function testLegacy() {
 }
 
 try {
-    // BROWSER_PATH runs a specific Chromium build. Headless CI machines without a GPU
-    // need --enable-unsafe-webgpu, which exposes the SwiftShader fallback adapter.
-    const executablePath = process.env.BROWSER_PATH;
-    const args = (process.env.BROWSER_ARGS ?? (executablePath ? "--enable-unsafe-webgpu" : ""))
-        .split(/\s+/).filter(Boolean);
-    browser = await chromium.launch({
-        headless: true, args,
-        ...(executablePath ? { executablePath } : { channel: process.env.BROWSER_CHANNEL || "chrome" }),
-    });
+    browser = await launch();
     await testStudio();
+    await testGeneric();
     await testFallback();
     await testLegacy();
     assert.deepEqual(errors, []);

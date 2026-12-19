@@ -83,8 +83,40 @@ values, the viewer computes tangents with MikkTSpace. To check this fallback,
 block the Denia tangent request in browser developer tools and reload. The console
 should report regeneration and both iris detail and clothing shading should remain visible.
 
-The WebGPU workbench is served at `/gpu/`. Current progress and remaining work
-are listed in [PROGRESS.md](PROGRESS.md).
+### WebGPU workbench
+
+The WebGPU workbench is served at `/gpu/` (`npm run dev:gpu` opens it). It needs a
+browser with WebGPU enabled (Chrome/Edge 113+, Safari 26+, Firefox 141+ on Windows)
+and a secure context (localhost or HTTPS). Without WebGPU it offers the WebGL page instead,
+keeping the selected outfit.
+
+- Same characters and outfits as the WebGL viewer (`?char=Iuno`, `?char=Galbrena-2`, ...).
+- Light angle, palettes, exposure, saturation, outline width, rim light, bloom, shadow and
+  see-through-bangs toggles, debug views (base colour, normals, depth) and transparent PNG export.
+- **Any glTF/GLB model**: drag a `.glb` onto the viewport, use “导入 glTF / GLB 模型”, or open
+  `/gpu/?model=<url>`. Generic models use the toon body pipeline (banded diffuse, highlights,
+  Fresnel, screen-space rim, colour-burn outlines, bloom) on their PBR textures. “示例” loads a
+  procedural sample (`npm run sample` regenerates it).
+
+Models are converted from FBX to Meshopt-compressed GLB at build/dev time (`npm run assets:gpu`).
+Shaders are WGSL modules in `gpu/shaders`; `npm run shaders` links them into typed TSL
+bindings (`gpu/src/bindings.ts`). Character-specific material exceptions are data in
+`src/config/materials.js`.
+
+### Checks
+
+```sh
+npm run typecheck      # TypeScript (gpu/)
+npm test               # unit tests: tangents, models, catalog rules, shader bundle
+npm run build          # production site in build/
+npm run test:browser   # end-to-end in Chrome (WebGPU, fallback, WebGL)
+npm run compare        # WebGL vs WebGPU parity report in test-results/compare/
+```
+
+On a machine without a GPU, set `BROWSER_PATH` to a Chromium binary. The tests then add the
+SwiftShader flags from `tests/launch.mjs`, which let headless Chromium present WebGPU canvases.
+
+Current progress and remaining work are listed in [PROGRESS.md](PROGRESS.md).
 
 ## License
 Just show me what you're making with it! (credits appreciated)

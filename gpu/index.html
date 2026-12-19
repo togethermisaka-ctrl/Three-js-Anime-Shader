@@ -75,6 +75,11 @@
             <select id="outfit" aria-label="装束"></select>
             <span data-icon="chevron"></span>
           </label>
+          <button class="text-button import" id="import" title="GLB 或资源内嵌的 glTF，也可以直接拖入视窗">
+            <span data-icon="layers"></span>导入 glTF / GLB 模型
+          </button>
+          <button class="text-button import" id="sample" title="程序生成的示例模型，用于检查通用材质">示例</button>
+          <input type="file" id="file" accept=".glb,.gltf,model/gltf-binary,model/gltf+json" hidden />
         </section>
         <section>
           <div class="section-title"><h2>光照</h2>

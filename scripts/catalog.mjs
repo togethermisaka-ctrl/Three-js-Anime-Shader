@@ -1,14 +1,29 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { chars } from "../src/config/chars.js";
 import { config } from "../src/config/config.js";
+import { materialRules, mmdOutlineWeights } from "../src/config/materials.js";
 
 const folder = "assets/models/textures";
 const body = new Set(["Up", "Down", "Cloth", "Body", "Alpha", "Taiyangguan"]);
 const noOutline = new Set(["Eye", "Fur", "Alpha", "Tacet", "Fx"]);
-const mmdWidths = { Face: 0.211, Bangs: 0.157, Hair: 0.172, Up: 0.327, Body: 0.327, Down: 0.321, Cloth: 0.341 };
 
 function rgb(c) {
     return c ? [c.R, c.G, c.B] : undefined;
+}
+
+const ruleKeys = new Set(["kind", "greenCut", "metallicBrightness", "useNormalAlpha", "subsurface", "skin",
+    "uvSet", "starTiling", "flatNormal", "shadowGrade"]);
+
+function applyRules(mat, rules = {}, label) {
+    for (const rule of [rules["*"], rules[label]]) {
+        for (const [key, value] of Object.entries(rule ?? {})) {
+            if (key === "fx") continue; // Resolved to a texture path while building the material.
+            if (!ruleKeys.has(key)) throw new Error(`Unknown material rule ${key} for ${label}`);
+            if (value === null) delete mat[key];
+            else mat[key] = value;
+        }
+    }
+    return mat;
 }
 
 export function createCatalog() {
@@ -31,7 +46,6 @@ export function createCatalog() {
         const { Scalars: line = {}, Colors: ink = {}, Switches: flags = {} } = data(mi + part + "_OL.json");
         const kind = body.has(part) ? "body" : ["Bangs", "Hair"].includes(part) ? "hair" :
             ["Face", "Eye", "Fur", "Fx", "Tacet"].includes(part) ? part.toLowerCase() : "other";
-        const isDenia = id === "Denia" || id === "Denia_2";
         const matcapPath = paths.MatCapTex?.ObjectPath?.split("Texture/").pop().replace(/\.1$/, ".png");
         const color = rgb(ink.OutlineColor);
         const tint = rgb(ink.OutlineColorTint);
@@ -41,14 +55,14 @@ export function createCatalog() {
                 ? required(`${skin.folder}/${skin.texPrefix}${part}_D.png`) : required(tex + "_D.png"),
             useAlphaMask: !!switches.UseMainTexA,
             emission: switches.UseMainTexA && rgb(c.EmissionColor)?.some(x => x > 0) ? rgb(c.EmissionColor) : undefined,
-            greenCut: isDenia && part === "Up" ? 0.55 : 0,
+            greenCut: 0,
             visibility: part === "Body" ? optional(tex + "_VisibilityMask.png") : undefined,
             outline: noOutline.has(part) ? undefined : {
                 width: line.OutlineWidth || 0, min: line.MinWidth ?? 0,
                 tint: !!flags.UseMainTex,
                 color: flags.UseMainTex || !color?.some(x => x > 0) ? tint : color,
                 mask: char.isMmd && part === "Face" ? optional("Face/Face_OutlineMask.png") : optional(tex + "_OutlineMask.png"),
-                weight: char.isMmd ? (mmdWidths[part] ?? 0.25) : part === "Taiyangguan" ? 0.298 : undefined,
+                weight: char.isMmd ? (mmdOutlineWeights[part] ?? 0.25) : part === "Taiyangguan" ? 0.298 : undefined,
                 blend: part === "Bangs" ? char.bangsOutlineColorsBlend : 0.5,
                 burn: kind === "hair" ? char.outlineHairBurnStrength : 1,
             },
@@ -58,12 +72,10 @@ export function createCatalog() {
             mat.ftm = optional(tex + "_FTM.png");
             mat.idMap = optional(tex + "_ID.png");
             if (mat.normal) mat.matcap = optional(matcapPath, "CharacterCubeMaps/T_MC_premake09_D.png");
-            mat.metallicBrightness = id === "Iuno" ? 1.4 : 1;
-            mat.useNormalAlpha = id !== "Shorekeeper";
-            if (id !== "Galbrena") {
-                mat.subsurface = rgb(c.SubsurfaceColor);
-                mat.skin = rgb(c.SkinSubsurfaceColor);
-            }
+            mat.metallicBrightness = 1;
+            mat.useNormalAlpha = true;
+            mat.subsurface = rgb(c.SubsurfaceColor);
+            mat.skin = rgb(c.SkinSubsurfaceColor);
         }
         if (kind === "face") {
             mat.sdf = required("Face/T_FemaleMFace_SDF.png");
@@ -92,7 +104,7 @@ export function createCatalog() {
                         flow: vec("FlowMin"), edge: vec("EdgeLift"), position: vec("Position", 0.5),
                         area: vec("ScaleArea"), scale: vec("Scale", 1), width: vec("Width", 0.2),
                         down: vec("NoiseDownIntensity"), up: vec("NoiseUpIntensity"),
-                        mute: vec("UseMiddleMute"), noiseOffset: vec("NoiseOffset"), useNoise: vec("UseNoise", 1),
+                        mute: vec("UseMiddleMute"), noiseOffset: vec("UseNoiseOffset"), useNoise: vec("UseNoise", 1),
                         mask: vec("HairMaskChannel"), hidden: vec("HairRimHiddenChannel"),
                         dark: vec("HighlightColorIntensity_Dark", 1), bright: vec("HighlightColorIntensity", 1),
                         add: s.UseAdd ?? 0,
@@ -101,15 +113,22 @@ export function createCatalog() {
                 }
             }
         }
-        if (id.startsWith("Denia")) mat.fx = optional(tex + "_FX.png");
+        if (kind === "tacet") mat.uvSet = 4;
+        // Texture-only skins inherit the model's rules; a skin entry can refine them.
+        const rules = {};
+        for (const source of [materialRules[id], skin && materialRules[skin.folder]])
+            for (const [key, rule] of Object.entries(source ?? {})) rules[key] = { ...rules[key], ...rule };
+        if ({ ...rules["*"], ...rules[label] }.fx) mat.fx = required(tex + "_FX.png");
         mat.milkMask = optional(tex + "_MilkwayMask.png");
         if (mat.milkMask || mat.fx || kind === "fx") {
             mat.speed = s.SparkleTimeSpeed || -0.04;
             mat.sparkle = required("T_Sparkle_SDF.png");
+            // Star layers tile at half the 8× sparkle tiling unless a rule overrides it.
+            mat.starTiling = 4;
             if (mat.milkMask || kind === "fx")
                 mat.milk = required(part === "Cloth" ? "T_Wenli_230046.png" : "T_Wenli_10025.png");
         }
-        return mat;
+        return applyRules(mat, rules, label);
     }
     const models = {};
     for (const [id, c] of Object.entries(chars)) {
