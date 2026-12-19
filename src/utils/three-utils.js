@@ -1,7 +1,7 @@
 import * as THREE from "three";
+import { hasAsset } from "./web-utils.js";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import * as MikkTSpace from "three/examples/jsm/libs/mikktspace.module.js";
-import { computeMikkTSpaceTangents } from "../three/BufferGeometryUtils.js";
+import { ensureTangents } from "../three/tangents.js";
 
 const HIDDEN_MAT = new THREE.MeshBasicMaterial({ visible: false });
 const _textureLoader = new THREE.TextureLoader();
@@ -51,23 +51,12 @@ function setupThree(instance, pixelRatio, insertTarget, camSettings, dirLightInt
 }
 
 async function loadOrComputeTangents(url, mesh) {
-    const precomputed = await fetch(url)
-        .then(r => r.ok && !r.headers.get("content-type")?.includes("text/html") ? r.arrayBuffer() : null)
+    const vertexCount = mesh.geometry.attributes.position.count;
+    const precomputed = await fetch(`${url}?vertices=${vertexCount}`)
+        .then(r => r.status === 200 && !r.headers.get("content-type")?.includes("text/html") ? r.arrayBuffer() : null)
         .catch(() => null);
 
-    if (precomputed) {
-        mesh.geometry.setAttribute("tangent", new THREE.BufferAttribute(new Float32Array(precomputed), 4));
-        return;
-    }
-
-    mesh.geometry = computeMikkTSpaceTangents(mesh.geometry, MikkTSpace, "uv3", false);
-
-    /*
-    Object.assign(document.createElement("a"), {
-        href: URL.createObjectURL(new Blob([mesh.geometry.attributes.tangent.array])),
-        download: `${Date.now()}.bin`
-    }).click();
-    */
+    await ensureTangents(mesh.geometry, precomputed, url);
 }
 
 function getGeometrySize(geometry, mb = true) {
@@ -100,6 +89,7 @@ function pruneMorphTargets(mesh, keep) {
 }
 
 function loadTex(url, colorSpace = THREE.SRGBColorSpace, flipY = true) {
+    if (!hasAsset(url)) return Promise.resolve(null);
     return new Promise((resolve) => {
         _textureLoader.load(
             url,

@@ -1,0 +1,192 @@
+import { LinearSRGBColorSpace, MathUtils, PerspectiveCamera, Scene, Vector2, WebGPUCoordinateSystem,
+    WebGPURenderer, type RenderTarget } from "three/webgpu";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { init, type Gpu } from "vgpu";
+import { catalog } from "./catalog";
+import { loadCharacter, type Character } from "./character";
+import { Targets } from "./targets";
+import { postprocessing } from "./post";
+import { createUniforms } from "./uniforms";
+import { defaults } from "./settings";
+
+export class Studio {
+    private readonly scene = new Scene();
+    private readonly camera = new PerspectiveCamera(catalog.fov, 1, 0.1, 1000);
+    private readonly targets = new Targets();
+    private readonly uniforms = createUniforms();
+    private readonly post = postprocessing(this.targets, this.uniforms);
+    private readonly renderer: WebGPURenderer;
+    private readonly controls: OrbitControls;
+    private readonly observer: ResizeObserver;
+    private character?: Character;
+    private request?: AbortController;
+    private frame = 0;
+    private previous = 0;
+    private dirty = true;
+    private disposed = false;
+    readonly settings = { ...defaults };
+    onAngle?: (angle: number) => void;
+    onStats?: (fps: number) => void;
+
+    static async create(canvas: HTMLCanvasElement, onError: (error: unknown) => void) {
+        // vgpu owns the single native device. Three keeps its scene graph and issues all passes on it.
+        const gpu = await init({ label: "Anime Shader" });
+        const studio = new Studio(canvas, gpu, onError);
+        try {
+            await studio.renderer.init();
+            if (studio.renderer.coordinateSystem !== WebGPUCoordinateSystem) throw new Error("WebGPU 初始化失败");
+            studio.resize();
+            studio.observer.observe(canvas);
+            return studio;
+        } catch (error) {
+            studio.dispose();
+            throw error;
+        }
+    }
+
+    private constructor(private canvas: HTMLCanvasElement, private gpu: Gpu, private onError: (e: unknown) => void) {
+        this.renderer = new WebGPURenderer({ canvas, device: gpu.gpu, alpha: true });
+        this.renderer.outputColorSpace = LinearSRGBColorSpace;
+        this.renderer.setClearColor(0, 0);
+        this.renderer.onDeviceLost = onError;
+        this.renderer.onError = onError;
+        gpu.onError(onError);
+        this.controls = new OrbitControls(this.camera, canvas);
+        this.controls.enableDamping = true;
+        this.controls.dampingFactor = 0.12;
+        this.controls.addEventListener("change", this.invalidate);
+        this.observer = new ResizeObserver(this.resize);
+    }
+
+    private invalidate = () => { this.dirty = true; };
+
+    private resize = () => {
+        const { clientWidth: w, clientHeight: h } = this.canvas;
+        if (!w || !h || this.disposed) return;
+        this.camera.aspect = w / h;
+        this.camera.updateProjectionMatrix();
+        // Limit allocation on high-DPI monitors. The color pass also uses four-sample MSAA.
+        this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2, Math.sqrt(3_000_000 / (w * h))));
+        this.renderer.setSize(w, h, false);
+        const size = this.renderer.getDrawingBufferSize(new Vector2());
+        this.targets.resize(size.x, size.y);
+        this.invalidate();
+    };
+
+    async load(id: string) {
+        this.request?.abort();
+        const next = this.request = new AbortController();
+        const character = await loadCharacter(catalog.models[id], this.targets, this.uniforms, next.signal);
+        if (next.signal.aborted) { character.dispose(); return; }
+        this.character?.dispose();
+        this.character = character;
+        this.scene.add(character.root);
+        this.uniforms.time.value = 0;
+        this.uniforms.distance.value = character.distance;
+        this.controls.minDistance = character.distance * 0.25;
+        this.controls.maxDistance = character.distance * 5;
+        this.controls.target.copy(character.target);
+        this.camera.position.copy(character.cameraPosition);
+        this.controls.update();
+        this.controls.saveState();
+        this.sync();
+        this.draw(0);
+        await this.gpu.gpu.queue.onSubmittedWorkDone();
+        if (next.signal.aborted) return;
+        this.previous = performance.now();
+        if (!this.frame) this.frame = requestAnimationFrame(this.tick);
+        return { triangles: character.triangles, clips: character.clips };
+    }
+
+    sync() {
+        this.uniforms.sync(this.settings);
+        this.invalidate();
+    }
+
+    resetCamera() { this.controls.reset(); this.invalidate(); }
+
+    async snapshot() {
+        this.draw(0);
+        return new Promise<Blob>((resolve, reject) => {
+            this.canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error("无法导出画面")), "image/png");
+        });
+    }
+
+    zoom(factor: number) {
+        this.camera.position.sub(this.controls.target).multiplyScalar(factor).add(this.controls.target);
+        this.controls.update();
+        this.invalidate();
+    }
+
+    private frames = 0;
+    private statsStart = 0;
+    private tick = (now: number) => {
+        if (this.disposed) return;
+        const dt = Math.min(0.05, Math.max(0, (now - this.previous) / 1000));
+        this.previous = now;
+        try {
+            this.controls.update();
+            if (this.dirty || this.settings.playing || this.settings.rotating) {
+                this.draw(dt);
+                this.frames++;
+            }
+            if (now - this.statsStart >= 1000) {
+                this.onStats?.(Math.round(this.frames * 1000 / (now - this.statsStart)));
+                this.frames = 0;
+                this.statsStart = now;
+            }
+            this.frame = requestAnimationFrame(this.tick);
+        } catch (e) { this.onError(e); }
+    };
+
+    private draw(dt: number) {
+        const c = this.character;
+        if (!c) return;
+        this.dirty = false;
+        const { renderer, camera, uniforms: u, targets, settings } = this;
+        const { materials } = c;
+        const timeStep = settings.playing ? dt : 0;
+        u.time.value += timeStep;
+        const distance = this.controls.getDistance();
+        camera.near = Math.max(0.1, Math.min(20, distance - 20));
+        camera.far = distance + 300;
+        camera.updateProjectionMatrix();
+        camera.updateMatrixWorld();
+        u.pitch.value = camera.matrixWorldInverse.elements[6];
+        if (settings.rotating) {
+            settings.angle = (settings.angle + dt * 19) % 360;
+            this.onAngle?.(settings.angle);
+        }
+        const a = MathUtils.degToRad(settings.angle);
+        u.light.value.set(Math.sin(a), 0, Math.cos(a)).transformDirection(camera.matrixWorldInverse);
+        const visibility = c.update(timeStep, camera.position);
+        u.eyes.value = settings.overlay ? visibility : 0;
+
+        const render = (target: RenderTarget, pass: typeof materials.color, lines = false) => {
+            c.choose(pass, lines);
+            renderer.setRenderTarget(target);
+            renderer.render(this.scene, camera);
+        };
+        // Each attachment is populated before a dependent material samples it.
+        render(targets.depth, materials.depth);
+        render(targets.bangs, materials.bangs);
+        if (c.profile.headwear) render(targets.hat, materials.hat);
+        render(targets.eyes, materials.eyes);
+        render(targets.color, materials.color, settings.outline > 0 && settings.mode === 0);
+        this.post.render(renderer);
+    }
+
+    dispose() {
+        if (this.disposed) return;
+        this.disposed = true;
+        this.request?.abort();
+        cancelAnimationFrame(this.frame);
+        this.observer.disconnect();
+        this.controls.dispose();
+        this.character?.dispose();
+        this.post.dispose();
+        this.targets.dispose();
+        this.renderer.dispose();
+        this.gpu.dispose();
+    }
+}

@@ -1,7 +1,7 @@
 import * as THREE from "three";
 
 import { config as cfg } from "../config/config.js";
-import { jsonCache, getJson } from "../utils/web-utils.js";
+import { hasAsset, getJson } from "../utils/web-utils.js";
 import { loadTex, getColor } from "../utils/three-utils.js";
 import { setupDepthTarget } from "./depth-passes.js";
 
@@ -24,7 +24,7 @@ export const ApplyMats = instance => {
                     urls.push(`${texPrefix}_HM.png`);
                     texPrefix = texPrefix.replace(part, "");
 
-                    urls.push(`${texPrefix}_Skin.png`, THREE.SRGBColorSpace, false);
+                    urls.push(`${texPrefix}_Skin.png`);
 
                     urls.push(`${texPrefix}Bangs_HN.png`);
                     urls.push(`${texPrefix}Hair_HR.png`);
@@ -78,16 +78,14 @@ export const ApplyMats = instance => {
         }
 
         await Promise.all([
-            ...urls.map(url => new Promise(resolve => {
+            ...[...new Set(urls)].filter(hasAsset).map(url => new Promise(resolve => {
                 const img = new Image();
                 img.crossOrigin = "anonymous";
                 img.onload = img.onerror = resolve;
                 img.src = url;
             })),
 
-            ...json_urls.map(async url => {
-                jsonCache[url] = await fetch(url).then(r => r.ok ? r.json() : {}).catch(() => ({}));
-            })
+            ...json_urls.map(getJson)
         ]);
     }
 
@@ -290,8 +288,9 @@ export const ApplyMats = instance => {
                 uniforms.hasNrm = { value: !!uniforms.nrm?.value };
 
                 if (uniforms.hasNrm.value) {
+                    const matCap = textures.MatCapTex?.ObjectPath?.split("Texture/").pop().replace(".1", ".png");
                     uniforms.metallicMatCap = {
-                        value: await loadTex(`${cfg.TEXTURES_PATH}${textures.MatCapTex?.ObjectPath?.split("Texture/").pop().replace(".1", ".png")}`) ||
+                        value: (matCap && await loadTex(cfg.TEXTURES_PATH + matCap)) ||
                                await loadTex(`${cfg.TEXTURES_PATH}CharacterCubeMaps/T_MC_premake09_D.png`)
                     };
                 }

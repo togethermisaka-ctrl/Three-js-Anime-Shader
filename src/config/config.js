@@ -62,7 +62,6 @@ export const config = {
             tintStrength: 3.0
         },
         { // Day
-            ambientTint: 0xFFFFFF,
             lightTint: 0xFFF3F4,
             rimTint: 0xFFF6F6,
             ambientTint: 0xFFFFFF,

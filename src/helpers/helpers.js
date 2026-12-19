@@ -165,7 +165,7 @@ async function handleTextureOnlyOutfits(instance, current, outfit, loadingEl, lo
             instance[mesh].material =  instance.cachedMats[`${instance.charOrOutfit}${cacheKeys[mesh]}`];
     }
 
-    instance.MouseDownActions.requestVoiceline(true, "");
+    if (instance.isFullyVisible) instance.MouseDownActions.requestVoiceline(true, "");
     return true;
 }
 
@@ -192,7 +192,7 @@ async function switchMat(instance) {
         outlineMesh.visible = eyeOverlayMesh.visible = true;
     }
 
-    instance.materialApplier.applyMats();
+    await instance.materialApplier.applyMats();
 
     if (cfg.SEE_THROUGH_BANGS) {
         syncEyeDirLight(dirLight);

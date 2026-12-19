@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#f5f5f9" />
+    <title>Anime Shader · WebGPU 材质工作台</title>
+    <link rel="icon" href="./mark.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body>
+    <header class="appbar">
+      <div class="brand"><img src="./mark.svg" alt="" width="30" height="30" />Anime Shader</div>
+      <span class="backend" id="backend"><i></i>WebGPU</span>
+      <div class="actions">
+        <a class="button" href="../" target="_blank" rel="noopener" id="legacy">WebGL 对照<span data-icon="external"></span></a>
+        <button class="button primary" id="save" title="导出透明背景 PNG" disabled>
+          <span data-icon="download"></span>导出 PNG
+        </button>
+      </div>
+    </header>
+
+    <main id="studio">
+      <section id="viewport" aria-label="模型视窗" data-background="mist">
+        <canvas id="stage" aria-label="拖拽旋转模型，滚轮缩放，右键拖拽平移" tabindex="0"></canvas>
+        <div class="identity">
+          <h1 id="character-title">Denia</h1>
+          <div class="counts" id="counts" aria-live="polite">正在准备模型</div>
+        </div>
+        <div class="view-options glass">
+          <span data-icon="layers"></span>
+          <select id="view" aria-label="查看渲染通道">
+            <option value="0">最终效果</option>
+            <option value="1">基础色</option>
+            <option value="2">法线</option>
+            <option value="3">深度</option>
+          </select>
+          <span data-icon="chevron"></span>
+        </div>
+        <div class="statistics"><i></i><span id="fps">— FPS</span></div>
+        <div class="tools glass" role="group" aria-label="视窗操作">
+          <button id="play" aria-label="暂停播放" title="暂停播放" data-icon="pause"></button>
+          <i></i>
+          <button id="out" aria-label="缩小" title="缩小" data-icon="minus"></button>
+          <button id="fit" aria-label="复位相机" title="复位相机" data-icon="focus"></button>
+          <button id="in" aria-label="放大" title="放大" data-icon="plus"></button>
+          <i></i>
+          <button id="full" aria-label="全屏查看" title="全屏查看" data-icon="expand"></button>
+        </div>
+        <div class="backgrounds glass" role="group" aria-label="视窗背景">
+          <button data-bg="mist" aria-label="雾紫背景" title="雾紫" aria-pressed="true"></button>
+          <button data-bg="paper" aria-label="纯白背景" title="纯白" aria-pressed="false"></button>
+          <button data-bg="ink" aria-label="深色背景" title="深色" aria-pressed="false"></button>
+          <button data-bg="grid" aria-label="透明网格" title="透明网格" aria-pressed="false"></button>
+        </div>
+        <div id="loading" role="status" aria-live="polite">
+          <div class="load-card glass">
+            <i class="spinner"></i>
+            <strong id="status">正在初始化 WebGPU</strong>
+            <p id="reason" hidden></p>
+            <a class="button primary" id="fallback" href="../" hidden>使用 WebGL 打开</a>
+          </div>
+        </div>
+      </section>
+
+      <aside id="inspector" aria-label="渲染设置">
+        <section>
+          <div class="section-title">
+            <h2>角色</h2>
+            <button id="reset" class="text-button" title="恢复所有渲染参数"><span data-icon="reset"></span>重置参数</button>
+          </div>
+          <div class="portraits" id="characters" role="group" aria-label="切换角色"></div>
+          <label class="outfit" for="outfit">
+            <span data-icon="shirt"></span>
+            <select id="outfit" aria-label="装束"></select>
+            <span data-icon="chevron"></span>
+          </label>
+        </section>
+        <section>
+          <div class="section-title"><h2>光照</h2>
+            <label class="toggle"><span>自动旋转</span><input id="rotating" type="checkbox" role="switch" /></label>
+          </div>
+          <div class="palettes" role="group" aria-label="光照预设">
+            <button data-palette="0" aria-pressed="false"><i class="sky sunrise"></i>晨曦</button>
+            <button data-palette="1" aria-pressed="true"><i class="sky daylight"></i>晴昼</button>
+            <button data-palette="2" aria-pressed="false"><i class="sky sunset"></i>落日</button>
+            <button data-palette="3" aria-pressed="false"><i class="sky night"></i>月夜</button>
+          </div>
+          <div class="sliders" id="light-sliders"></div>
+        </section>
+        <section>
+          <div class="section-title"><h2>材质效果</h2></div>
+          <div class="sliders" id="effect-sliders"></div>
+          <div class="switches">
+            <label class="toggle"><span>发丝投影</span><input id="shadows" type="checkbox" role="switch" checked /></label>
+            <label class="toggle"><span>透眉效果</span><input id="overlay" type="checkbox" role="switch" checked /></label>
+          </div>
+        </section>
+        <footer><span data-icon="mouse"></span>拖动旋转 · 滚轮缩放 · 右键平移</footer>
+      </aside>
+    </main>
+    <noscript>请启用 JavaScript 后重新打开页面。</noscript>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

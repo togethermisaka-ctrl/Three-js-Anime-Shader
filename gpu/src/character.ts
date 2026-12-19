@@ -1,0 +1,90 @@
+import { AnimationMixer, MathUtils, SkinnedMesh, Vector3, type MeshBasicNodeMaterial } from "three/webgpu";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+import { asset, type Profile } from "./catalog";
+import { makeMaterials } from "./materials";
+import { Textures } from "./textures";
+import type { Targets } from "./targets";
+import type { Uniforms } from "./uniforms";
+
+export type Character = Awaited<ReturnType<typeof loadCharacter>>;
+
+export async function loadCharacter(profile: Profile, targets: Targets, u: Uniforms, signal: AbortSignal) {
+    const maps = new Textures();
+    const response = await fetch(asset("gpu/" + profile.model + ".glb"), { signal });
+    if (!response.ok || response.status === 204) throw new Error(`模型读取失败 · HTTP ${response.status}`);
+    const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(await response.arrayBuffer(), "");
+    const root = gltf.scene;
+    const mesh = root.getObjectByProperty("type", "SkinnedMesh") as SkinnedMesh;
+    if (!mesh?.isSkinnedMesh) throw new Error("模型缺少蒙皮网格");
+    const { geometry, skeleton } = mesh;
+    const { distance, groups } = mesh.userData;
+    if (!Array.isArray(groups) || !Number.isFinite(distance) ||
+        geometry.attributes.tangent?.count !== geometry.attributes.position.count)
+        throw new Error("模型数据无效，请重新运行 npm run assets:gpu");
+    geometry.clearGroups();
+    for (const [start, count, slot] of groups) geometry.addGroup(start, count, slot);
+    const bone = (name: string, alternate: string) => skeleton.getBoneByName(name) ?? skeleton.getBoneByName(alternate);
+    const head = bone("Bip001Head", "頭");
+    const neck = bone("Bip001Neck", "首");
+    if (!head || !neck) throw new Error("模型缺少头部骨骼");
+
+    const mixer = new AnimationMixer(root);
+    for (const clip of gltf.animations) mixer.clipAction(clip).play();
+    mixer.update(0);
+    head.quaternion.identity();
+    head.rotation[profile.headAxis] = profile.headOffset;
+    root.updateMatrixWorld(true);
+    const anchor = neck.getWorldPosition(new Vector3());
+    const target = anchor.clone().add(profile.target);
+    const cameraPosition = new Vector3(anchor.x, anchor.y, distance).add(profile.camOffset);
+    // Leave room around the hair and headwear when the canvas is embedded in the studio.
+    cameraPosition.lerpVectors(target, cameraPosition, profile.character === "Augusta" ? 1.31 : 1.19);
+    const direction = new Vector3();
+
+    const materials = makeMaterials(profile, maps, targets, u, geometry.hasAttribute("color"));
+    if (!Array.isArray(mesh.material)) mesh.material.dispose();
+    mesh.material = materials.color;
+    mesh.frustumCulled = false;
+    const lines = mesh.clone(false);
+    lines.morphTargetInfluences = mesh.morphTargetInfluences;
+    lines.material = materials.outline;
+    lines.renderOrder = 1;
+    mesh.parent!.add(lines);
+
+    function dispose() {
+        mixer.stopAllAction();
+        mixer.uncacheRoot(root);
+        root.removeFromParent();
+        materials.dispose();
+        geometry.dispose();
+        skeleton.dispose();
+        maps.dispose();
+    }
+
+    try {
+        await maps.ready();
+        signal.throwIfAborted();
+    } catch (error) {
+        dispose();
+        throw error;
+    }
+
+    return {
+        profile, root, mesh, lines, materials, cameraPosition, target,
+        triangles: (geometry.index?.count ?? geometry.attributes.position.count) / 3,
+        distance: cameraPosition.distanceTo(target),
+        clips: gltf.animations.length,
+        update(dt: number, camera: Vector3) {
+            if (dt) mixer.update(dt);
+            root.updateMatrixWorld(true);
+            head.worldToLocal(direction.copy(camera)).normalize();
+            return MathUtils.smoothstep(direction[profile.forward], 0.24, 0.85);
+        },
+        choose(pass: MeshBasicNodeMaterial[], showLines = false) {
+            mesh.material = pass;
+            lines.visible = showLines;
+        },
+        dispose,
+    };
+}

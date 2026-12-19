@@ -32,6 +32,11 @@ const _filterTrack = (name, boneNames, hasStartRot, mode, excl, incl) => {
 
 async function getClip(url, skeleton, hasStartRot, mode = "body", excl = [], incl = [], interpolation = null) {
     const gltf = await gltfLoader.loadAsync(url);
+    return selectClip(gltf.animations[0], skeleton, hasStartRot, mode, excl, incl, interpolation);
+}
+
+// Both the legacy player and the offline GLB compiler use the same retargeting rules.
+export function selectClip(anim, skeleton, hasStartRot, mode = "body", excl = [], incl = [], interpolation = null) {
     const boneNames = new Set(skeleton.bones.map(bone => bone.name));
 
     if (mode === "all") {
@@ -41,21 +46,9 @@ async function getClip(url, skeleton, hasStartRot, mode = "body", excl = [], inc
         incl = incl.map(i => `Bone_Piao${String(i).padStart(3, "0")}`);
     }
 
-    for (let i = 0; i < 1; i++) { // i < gltf.animations.length
-        const anim = gltf.animations[i];
-        const tracks = [];
-
-        for (const track of anim.tracks) {
-            if (!_filterTrack(track.name, boneNames, hasStartRot, mode, excl, incl)) continue;
-
-            if (interpolation) track.setInterpolation(interpolation);
-            tracks.push(track);
-        }
-
-        anim.tracks = tracks;
-    }
-
-    return gltf.animations[0];
+    anim.tracks = anim.tracks.filter(track => _filterTrack(track.name, boneNames, hasStartRot, mode, excl, incl));
+    if (interpolation) for (const track of anim.tracks) track.setInterpolation(interpolation);
+    return anim;
 }
 
 function _logBoneTransforms(mixer, skeleton) {

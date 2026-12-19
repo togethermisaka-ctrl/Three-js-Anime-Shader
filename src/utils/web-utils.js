@@ -1,6 +1,14 @@
 const jsonCache = {};
+const textureFiles = new Set(__TEXTURE_FILES__);
+const textureRoot = "./assets/models/textures/";
+
+// Most outfits use shared masks and only some parts supply outline overrides.
+export function hasAsset(url) {
+    return !url.startsWith(textureRoot) || textureFiles.has(url.slice(textureRoot.length));
+}
 
 async function getJson(url) {
+    if (!hasAsset(url)) return {};
     if (jsonCache[url])
         return jsonCache[url];
 

@@ -58,7 +58,33 @@ These links are just shortcuts. You can freely switch between characters and out
 - **Special Effects:** Fur, Denia's Arms and Legs, Denia's Hair Sparkles, Shorekeeper's Blue "Flaming" Butterfly
 
 ## Usage
-Refer to `src/` and `shaders/` for implementation details
+
+Use Node.js 22.12+ and a WebGL 2 browser. Run the following from the repository root.
+
+```sh
+npm ci
+npm run dev
+```
+
+Open the local URL printed by Vite and click the splash image to enter the viewer. Add
+`?char=Iuno` to the URL to start with a different character.
+
+Run `npm run build` followed by `npm run preview` to check the production site.
+Serve the entire `build/` directory over HTTP. The original bundle in `dist/` is
+retained for reference. Neither mode loads it.
+
+The entry point is `src/main.js`. Vite imports the main GLSL sources as text and
+copies runtime resources with their original paths. Restart the development server
+after adding or renaming texture files so Vite refreshes the optional asset list.
+
+Each precomputed tangent file contains four float32 values per FBX vertex before
+vertex merging. When a file is missing, empty, truncated or contains non-finite
+values, the viewer computes tangents with MikkTSpace. To check this fallback,
+block the Denia tangent request in browser developer tools and reload. The console
+should report regeneration and both iris detail and clothing shading should remain visible.
+
+The WebGPU workbench is served at `/gpu/`. Current progress and remaining work
+are listed in [PROGRESS.md](PROGRESS.md).
 
 ## License
 Just show me what you're making with it! (credits appreciated)

@@ -1,0 +1,107 @@
+export type RGB = [number, number, number];
+type Point = { x: number; y: number; z: number };
+
+export interface Bands {
+    map: string;
+    noise: string;
+    ramp: string;
+    layers: [RGB, RGB];
+    flow: RGB;
+    edge: RGB;
+    position: RGB;
+    area: RGB;
+    scale: RGB;
+    width: RGB;
+    down: RGB;
+    up: RGB;
+    mute: RGB;
+    noiseOffset: RGB;
+    useNoise: RGB;
+    mask: RGB;
+    hidden: RGB;
+    dark: RGB;
+    bright: RGB;
+    add: number;
+}
+
+export interface MaterialSpec {
+    part: string;
+    label: string;
+    kind: "face" | "eye" | "body" | "hair" | "fx" | "fur" | "tacet" | "other";
+    base: string;
+    greenCut: number;
+    emission?: RGB;
+    useAlphaMask: boolean;
+    visibility?: string;
+    outline?: {
+        width: number;
+        min: number;
+        tint: boolean;
+        color?: RGB;
+        weight?: number;
+        mask?: string;
+        blend: number;
+    };
+    hairMask?: string;
+    shadow?: [number, number, number, number];
+    offset?: RGB;
+    bands?: Bands;
+    sdf?: string;
+    faceMask?: string;
+    eyebrows?: string;
+    width?: number;
+    parallax?: string;
+    eyeDepth?: number;
+    highlight?: string;
+    eyeMask?: string;
+    normal?: string;
+    matcap?: string;
+    useNormalAlpha?: boolean;
+    ftm?: string;
+    idMap?: string;
+    subsurface?: RGB;
+    skin?: RGB;
+    metallicBrightness?: number;
+    fx?: string;
+    speed?: number;
+    sparkle?: string;
+    milk?: string;
+    milkMask?: string;
+}
+
+export interface Profile {
+    model: string;
+    character: string;
+    materials: MaterialSpec[];
+    camOffset: Point;
+    target: Point;
+    headAxis: keyof Point;
+    headOffset: number;
+    forward: keyof Point;
+    headwear: number;
+}
+
+export interface Palette {
+    lightTint: number;
+    shadowTint: number;
+    ambientTint: number;
+    rimTint: number;
+    tintStrength: number;
+    isCool?: boolean;
+}
+
+declare const __GPU_CATALOG__: { models: Record<string, Profile>; palettes: Palette[]; fov: number };
+export const catalog = __GPU_CATALOG__;
+export const names: Record<string, string> = {
+    Denia: "默认装束", Denia_2: "Breakdown Form", Denia_3: "Solar5 Outfit", Denia_4: "White Dress",
+    "Galbrena-2": "Angel",
+};
+
+export function initialProfile(params: URLSearchParams) {
+    const requested = params.get("char") || params.get("character") || "";
+    return Object.keys(catalog.models).find(id => id.toLowerCase() === requested.toLowerCase()) ?? "Denia";
+}
+
+export function asset(path: string) {
+    return new URL("../assets/" + path, document.baseURI).href;
+}
