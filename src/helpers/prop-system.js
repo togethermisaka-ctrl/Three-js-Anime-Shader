@@ -6,6 +6,7 @@ import { getJson } from "../utils/web-utils.js";
 import { gltfLoader, getClip, playClip } from "./play-anim.js";
 import { updateTimeUniforms } from "../utils/three-utils.js";
 import { createButterflyMat } from "./shorekeeper-butterfly.js";
+import { GRADE } from "../config/butterfly.js";
 
 const PROPS_PATH = `${cfg.MODELS_PATH}props/`;
 const _activeProps = [];
@@ -70,6 +71,9 @@ function updateProps(delta, t) {
     for (const prop of _activeProps) updateTimeUniforms(t, prop.material);
 }
 
+// Deterministic captures (src/capture.js): every prop clip at the same time.
+const seekProps = t => _mixers.forEach(mixer => mixer.setTime(t));
+
 const setPropsVisibility = visible => _activeProps.forEach(prop => prop.visible = visible);
 
 const resetProps = () => {
@@ -84,8 +88,8 @@ const setPropsColorGrading = enable => _activeProps.forEach(prop =>
 async function _setupMatsShorekeeper(name, charOrOutfit, propsPath) {
     const uniforms = {
         time: { value: 1.0 },
-        exposure: { value: 0.8 },
-        gamma: { value: 1.2 },
+        exposure: { value: GRADE.exposure },
+        gamma: { value: GRADE.gamma },
         enableColorGrading: { value: true }
     };
 
@@ -103,4 +107,4 @@ const _setupMats = {
     Shorekeeper: _setupMatsShorekeeper
 };
 
-export { meshCache, attachProps, updateProps, setPropsVisibility, resetProps, setPropsColorGrading };
+export { meshCache, attachProps, updateProps, seekProps, setPropsVisibility, resetProps, setPropsColorGrading };

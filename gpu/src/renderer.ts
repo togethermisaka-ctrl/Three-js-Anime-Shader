@@ -128,13 +128,16 @@ export class Studio {
     }
 
     /** Render one deterministic frame (first animation frame, fixed effect time) and read it back. */
-    capture(options: { angle?: number; palette?: number; time?: number; glow?: boolean } = {}) {
+    async capture(options: { angle?: number; palette?: number; time?: number; glow?: boolean } = {}) {
         const c = this.character;
         if (!c) throw new Error("No character loaded");
         Object.assign(this.settings, { playing: false, rotating: false, angle: options.angle ?? this.settings.angle,
             palette: options.palette ?? this.settings.palette, glow: options.glow === false ? 0 : this.settings.glow });
         this.sync();
         c.reset();
+        // Three recomputes bone matrices once per animation frame (nodeFrame.frameId), not per
+        // render call. Wait for a new frame so skinning uses the reset pose, not the last tick's.
+        for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame);
         this.draw(0);
         this.uniforms.time.value = options.time ?? 10;
         this.draw(0);
@@ -199,7 +202,8 @@ export class Studio {
         render(targets.depth, "depth");
         if (c.passes.has("bangs")) render(targets.bangs, "bangs");
         if (c.passes.has("hat")) render(targets.hat, "hat");
-        if (c.passes.has("eyes")) render(targets.eyes, "eyes");
+        // The overlay is weighted by u.eyes, so a stale target is harmless while the eyes are hidden.
+        if (c.passes.has("eyes") && u.eyes.value > 0) render(targets.eyes, "eyes");
         render(targets.color, "color", settings.outline > 0 && settings.mode === 0);
         this.post.render(renderer);
     }

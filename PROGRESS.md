@@ -4,6 +4,73 @@ The WebGL viewer (`/`) is the visual reference. The WebGPU workbench (`/gpu/`) i
 should match it and then go further. This file records what is done, how it was checked, and
 what is left. Newest work first.
 
+## 2026-12-19 · Claude Code session, batch 3: butterfly prop, deterministic captures, shared rules
+
+### Shorekeeper's butterfly in the workbench
+
+- `npm run assets:gpu` (and the Vite dev middleware / build) compiles each prop in
+  `src/config/props.js` to `assets/gpu/props/<char>/<name>.glb`: the prop's own skeleton, its
+  material groups, four UV sets and its clip (`B_stand1`, renamed `prop`).
+- `src/config/butterfly.js` resolves the two UE material instances (`MI_<name>.json` body,
+  `MI_<name>_2.json` glow) into plain data: defaults merged with the exported vectors and
+  scalars, texture paths per slot, enabled features, blend state, and the hand-tuned
+  interpretation constants. The WebGL helper (`src/helpers/shorekeeper-butterfly.js`) and the
+  catalog (`profile.props`) both use it, so the parameters exist once.
+- `gpu/shaders/fx.wgsl` ports the GLSL effect shader (UV selection and transforms, refine,
+  second layer, mask, dissolve and burn front, toon body, unlit glow with Fresnel rim,
+  shoulder and grade); `gpu/src/props.ts` samples the textures in TSL, attaches the prop's
+  `Root` to `Bone_Piao082_R` with the WebGL transform and plays its clip. Props draw only in
+  the color pass.
+- Shorekeeper: IoU 0.957 → 0.997, mean Δ 2.98 → 1.53 (table below).
+
+### Captures are deterministic now (both renderers)
+
+- WebGL: `isSmthLoading` clears before `playAnim` has fetched the clips, so a capture under load
+  could run before the hair clip (Iuno, Shorekeeper) played. `__capture` now waits for the
+  profile's clips and for `onModelReady`, and seeks prop clips to 0 (`seekProps`).
+- WebGPU: three r187 recomputes bone matrices once per animation frame (`nodeFrame.frameId`),
+  not per render call. `capture()` reset the mixer and drew in the same frame as the last tick,
+  so skinning used the last tick's pose. It now waits two animation frames after the reset.
+- Two consecutive runs now give pixel-identical frames on both sides. Earlier full-run numbers
+  in this file were affected by both races (Iuno 4.1 vs 2.7 alone, Augusta 5.6–6.6).
+
+Current numbers (600 px, light 22°, day palette, bloom on; deterministic, repeat runs identical):
+
+| Profile | IoU | Mean Δ | Δ>24 | Luminance WebGL → WebGPU |
+|---|---|---|---|---|
+| Iuno | 0.997 | 2.36 | 2.2% | 107.6 → 107.4 |
+| Galbrena | 0.994 | 1.49 | 1.3% | 92.0 → 92.3 |
+| Galbrena-2 | 0.995 | 1.68 | 1.7% | 134.1 → 134.4 |
+| Denia | 0.993 | 2.52 | 2.7% | 129.2 → 130.3 |
+| Denia_2 | 0.992 | 2.64 | 2.7% | 107.3 → 108.1 |
+| Denia_3 | 0.995 | 1.55 | 1.9% | 136.5 → 137.0 |
+| Denia_4 | 0.992 | 2.16 | 2.6% | 142.3 → 143.3 |
+| Augusta | 0.995 | 5.61 | 4.8% | 112.2 → 114.1 |
+| Shorekeeper | 0.997 | 1.53 | 1.3% | 129.7 → 129.7 |
+
+Augusta's remainder is mostly her cream metal plates (lighter in WebGL) and the bracers.
+
+### Other changes in this batch
+
+- Metal ramp: `smoothstep(0.3, 1, cap.a)` measures closer to the reference than the GLSL's
+  `smootherstep` (Iuno 4.11 → 2.67, Augusta 5.95 → 6.10 under the old racy captures). The ramp
+  feeds a `step(0.99, …)` switch that is sensitive to the curve. Using `smootherstep` for the
+  direct band in `materials.ts` was tried and made Augusta worse (6.10 → 6.50); not kept.
+- The WebGL viewer reads the scalar rules from `src/config/materials.js` through
+  `src/helpers/material-rules.js` (greenCut, metallicBrightness, normal alpha, subsurface and
+  skin colour removal, Tacet UV set and lighting, star tiling). The matching hard-coded lines in
+  `ApplyMats.js` are gone. Raw WebGL captures of all nine profiles are pixel-identical before and
+  after this change and the butterfly refactor. Exceptions that need extra textures or passes
+  (Denia FX and milky way, visibility masks, Shorekeeper's up-depth pass) stay in `ApplyMats.js`.
+- The eyes overlay pass is skipped while its weight is 0 (eyes hidden or overlay off): one of
+  five scene passes less in those frames.
+- Tests: props in the catalog, prop GLB contents, prop textures on disk, the shared rule table
+  (every rule has a WebGL translation or is marked workbench-only).
+
+Verification for this batch: `npm run typecheck` pass, `npm test` 24/24, `npm run build` pass,
+`npm run test:browser` pass (SwiftShader), `npm run compare` table above, WebGL captures
+pixel-identical before/after the WebGL-side refactors.
+
 ## 2026-12-19 · Claude Code session: parity tooling, parity fixes, generic glTF
 
 ### Parity is now measured, not eyeballed
@@ -35,7 +102,8 @@ what is left. Newest work first.
 | Denia `_FX` star layers: per-part tiling (Hair 5 or 6, Down 4), static star mask with the 0.75 sparkle mix; only parts the WebGL viewer enables | Augusta and Galbrena no longer pick up their unused `_FX` textures |
 | Augusta Taiyangguan: brightness 3, flat normal; Galbrena Up/Down and Denia_2 Down: no subsurface; Iuno Tacet lit | Per WebGL rules |
 
-Result at 600 px, light 22°, day palette, bloom on (before the last two fixes above):
+Result at 600 px, light 22°, day palette, bloom on (before the last two fixes above, and with
+the capture races fixed in batch 3 still present):
 
 | Profile | IoU | Mean Δ | Δ>24 | Luminance WebGL → WebGPU |
 |---|---|---|---|---|
@@ -131,21 +199,21 @@ npm run compare
 
 Highest value first.
 
-- [ ] Shorekeeper's butterfly prop in the workbench: compile the prop FBX and its clip to GLB,
-      attach its root to `Bone_Piao082_R`, port `shaders/props/Shorekeeper/*.glsl` to WGSL.
-- [ ] Clothing toggles (`toggleableLayers`, `customToggleLayers`) in the workbench.
-- [ ] Augusta: re-check the hair band and metal difference after the latest fixes; tune if still above Δ 4.
+- [ ] Layer toggles (`toggleableLayers`, `customToggleLayers`) in the workbench, including the
+      butterfly's hide/offset stages for Shorekeeper.
+- [ ] Augusta (Δ 5.6): the cream metal plates render darker and more saturated than in WebGL; trace
+      the metal/FTM path for `Up`/`Cloth` with the debug views.
 - [ ] Performance: measure on a discrete GPU and on mobile (SwiftShader numbers are not meaningful).
-      Ideas: merge the bangs and hat depth passes into one RG target with MIN blending; skip
-      the eyes pass when the overlay is off or invisible; render passes at reduced resolution.
+      Ideas: merge the bangs and hat depth passes into one RG target with MIN blending; render
+      the depth-only passes at reduced resolution. (Skipping the hidden eyes pass is done.)
 - [ ] Shader modularization, step 2: split `face`, `hair`, `depth` into feature modules
       (face SDF, eye parallax, hair bands, rim, screen-space shadows) under `gpu/shaders/features/`,
       now that shared library modules link correctly.
 - [ ] Generic models: optional per-material hints (face / hair / skin by material name or glTF
       extras) to enable SDF faces and hair bands when a model provides the textures; Draco and
       KTX2 decoders; a framing heuristic for non-humanoid models.
-- [ ] Decide whether the WebGL page should read `src/config/materials.js` too, so both renderers
-      share one rule table (today `ApplyMats.js` still hard-codes the same exceptions).
+- [ ] Move the remaining WebGL-only exceptions (Denia FX / milky way defines, visibility masks)
+      into the rule table once the workbench implements visibility masks.
 - [ ] Denia's chest "black hole" effect is a TODO in both renderers (`shaders/blackHole.glsl`).
 - [ ] Confirm redistribution terms for the original shader code and the game-derived assets
       before any public reuse beyond this fork.

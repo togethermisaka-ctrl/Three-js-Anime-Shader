@@ -79,6 +79,42 @@ export interface MaterialSpec {
     shadowGrade?: [number, number];
 }
 
+type Vec4 = [number, number, number, number];
+
+/** One material of an effect prop, resolved from its UE material instance (src/config/butterfly.js). */
+export interface PropLayer {
+    kind: "body" | "glow";
+    vec: Record<string, Vec4>;
+    scalar: Record<string, number>;
+    /** Texture per slot (Base, Second, Noise, Mask, Dissolve), relative to the prop folder. */
+    textures: Partial<Record<"Base" | "Second" | "Noise" | "Mask" | "Dissolve", string>>;
+    use: { noise: boolean; second: boolean; mask: boolean; dissolve: boolean };
+    translucent: boolean;
+    twoSided: boolean;
+    clip: number;
+    tuning: {
+        glowOpacityGain: number; refineStrength: number; secondGainScale: number; colorLift: number;
+        noiseWarp: number; rimScale: number; toonRamp: [number, number]; shadowColor: RGB; lightDirView: RGB;
+    };
+}
+
+/** A separate skinned model whose Root bone follows a character bone. */
+export interface PropSpec {
+    name: string;
+    /** GLB under assets/gpu/, without the extension. */
+    model: string;
+    /** Texture folder under assets/models/. */
+    folder: string;
+    bone: string;
+    scale: number;
+    /** Degrees, XYZ order. */
+    rotation: RGB;
+    position: RGB;
+    layers: PropLayer[];
+    /** Colour grade of the prop: exposure, then gamma. */
+    grade: { exposure: number; gamma: number };
+}
+
 export interface Profile {
     model: string;
     character: string;
@@ -92,6 +128,7 @@ export interface Profile {
     headSide: keyof Point;
     framing: number;
     headwear: number;
+    props: PropSpec[];
 }
 
 export interface Palette {

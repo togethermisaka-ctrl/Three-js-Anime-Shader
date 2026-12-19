@@ -3,7 +3,7 @@ import { config } from "./config/config.js";
 import { updatePalette } from "./helpers/helpers.js";
 import { updateDepthUniforms } from "./helpers/depth-passes.js";
 import { updateEyeOverlay } from "./helpers/see-through-bangs.js";
-import { updateProps } from "./helpers/prop-system.js";
+import { seekProps, updateProps } from "./helpers/prop-system.js";
 import { updateTimeUniforms } from "./utils/three-utils.js";
 
 // Deterministic frames for tests/compare.mjs. Enabled with ?capture, never in normal use.
@@ -13,7 +13,17 @@ export function installCapture(viewer) {
     document.documentElement.dataset.capture = "";
     window.__capture = async ({ angle = 22, palette = 1, time = 10, glow = true } = {}) => {
         const v = viewer;
-        while (v.isSmthLoading || !v.composer) await new Promise(r => setTimeout(r, 50));
+        // Loading flags clear before playAnim has fetched its clips, so also wait for the clips
+        // the profile plays and for onModelReady (props attached, mesh shown).
+        const ready = () => {
+            if (v.isSmthLoading || !v.composer || !v.mesh?.visible) return false;
+            const { startAnim, hairAnimSource } = v.activeChar;
+            const cache = v.clipCache ?? {};
+            if (startAnim && !cache[v.charOrOutfit]) return false;
+            if (hairAnimSource && hairAnimSource !== "body" && !cache[`${v.charOrOutfit}Hair`]) return false;
+            return !(startAnim || hairAnimSource) || !!v.mixer;
+        };
+        while (!ready()) await new Promise(r => setTimeout(r, 50));
         v.capture = true;
         v.bloomPass.enabled = glow;
         v.paletteIndex = palette;
@@ -26,6 +36,7 @@ export function installCapture(viewer) {
 
         // First frame of the clip, eyes open and the head in its rest pose.
         v.mixer?.setTime(0);
+        seekProps(0);
         v.inf[v.dict.E_Close] = 0;
         for (const key of ["Pupil_L", "Pupil_R", "Pupil_Up", "Pupil_Down"]) v.inf[v.dict[key]] = 0;
         v.headBone.rotation[v.activeChar.headRotAxis] = 0;

@@ -47,3 +47,35 @@ test("unknown rule keys fail the build", async () => {
         materialRules.Iuno = original;
     }
 });
+
+test("Shorekeeper's butterfly resolves to a masked body layer and a translucent glow layer", () => {
+    const [prop, ...rest] = models.Shorekeeper.props;
+    assert.equal(rest.length, 0);
+    assert.equal(prop.bone, "Bone_Piao082_R");
+    assert.deepEqual(prop.layers.map(l => [l.kind, l.translucent, l.twoSided]), [["body", false, true], ["glow", true, true]]);
+    assert.deepEqual(prop.layers[1].use, { noise: true, second: true, mask: false, dissolve: true });
+    // Exported scalars override the defaults; missing ones keep them.
+    assert.equal(prop.layers[1].scalar.Base_Alpha_Multiply, 0.5);
+    assert.equal(prop.layers[1].scalar.Base_Rotation, 0);
+    for (const id of Object.keys(models)) if (id !== "Shorekeeper") assert.deepEqual(models[id].props, []);
+});
+
+test("both renderers read every material rule", async () => {
+    const { applyMaterialRules } = await import("../src/helpers/material-rules.js");
+    const { rulesFor } = await import("../src/config/materials.js");
+    // A texture-only skin inherits its model's rules; part entries win over "*".
+    assert.deepEqual(rulesFor("Galbrena", "Galbrena-2", "Up"), { subsurface: null, skin: null });
+    assert.deepEqual(rulesFor("Iuno", "Iuno", "Tacet"), { metallicBrightness: 1.4, kind: "other" });
+    for (const [model, parts] of Object.entries(materialRules)) {
+        for (const label of Object.keys(parts)) {
+            const defines = { IS_TACET: true };
+            const uniforms = { subsurfaceColor: { value: [1, 1, 1] }, skinSubsurfaceColor: { value: [1, 1, 1] } };
+            assert.doesNotThrow(() => applyMaterialRules(model, model, label, defines, uniforms), `${model}/${label}`);
+        }
+    }
+    const defines = { IS_TACET: true };
+    const uniforms = { useUv4: { value: true } };
+    applyMaterialRules("Iuno", "Iuno", "Tacet", defines, uniforms);
+    assert.equal(defines.IS_TACET, undefined);
+    assert.equal(uniforms.metallicBrightness.value, 1.4);
+});

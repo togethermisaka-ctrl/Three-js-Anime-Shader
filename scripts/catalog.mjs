@@ -1,7 +1,9 @@
-import { readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { chars } from "../src/config/chars.js";
 import { config } from "../src/config/config.js";
-import { materialRules, mmdOutlineWeights } from "../src/config/materials.js";
+import { mmdOutlineWeights, rulesFor } from "../src/config/materials.js";
+import { props } from "../src/config/props.js";
+import { butterflyLayer, GRADE } from "../src/config/butterfly.js";
 
 const folder = "assets/models/textures";
 const body = new Set(["Up", "Down", "Cloth", "Body", "Alpha", "Taiyangguan"]);
@@ -14,14 +16,12 @@ function rgb(c) {
 const ruleKeys = new Set(["kind", "greenCut", "metallicBrightness", "useNormalAlpha", "subsurface", "skin",
     "uvSet", "starTiling", "flatNormal", "shadowGrade"]);
 
-function applyRules(mat, rules = {}, label) {
-    for (const rule of [rules["*"], rules[label]]) {
-        for (const [key, value] of Object.entries(rule ?? {})) {
-            if (key === "fx") continue; // Resolved to a texture path while building the material.
-            if (!ruleKeys.has(key)) throw new Error(`Unknown material rule ${key} for ${label}`);
-            if (value === null) delete mat[key];
-            else mat[key] = value;
-        }
+function applyRules(mat, rules, label) {
+    for (const [key, value] of Object.entries(rules)) {
+        if (key === "fx") continue; // Resolved to a texture path while building the material.
+        if (!ruleKeys.has(key)) throw new Error(`Unknown material rule ${key} for ${label}`);
+        if (value === null) delete mat[key];
+        else mat[key] = value;
     }
     return mat;
 }
@@ -115,10 +115,8 @@ export function createCatalog() {
         }
         if (kind === "tacet") mat.uvSet = 4;
         // Texture-only skins inherit the model's rules; a skin entry can refine them.
-        const rules = {};
-        for (const source of [materialRules[id], skin && materialRules[skin.folder]])
-            for (const [key, rule] of Object.entries(source ?? {})) rules[key] = { ...rules[key], ...rule };
-        if ({ ...rules["*"], ...rules[label] }.fx) mat.fx = required(tex + "_FX.png");
+        const rules = rulesFor(id, skin?.folder, label);
+        if (rules.fx) mat.fx = required(tex + "_FX.png");
         mat.milkMask = optional(tex + "_MilkwayMask.png");
         if (mat.milkMask || mat.fx || kind === "fx") {
             mat.speed = s.SparkleTimeSpeed || -0.04;
@@ -129,6 +127,24 @@ export function createCatalog() {
                 mat.milk = required(part === "Cloth" ? "T_Wenli_230046.png" : "T_Wenli_10025.png");
         }
         return applyRules(mat, rules, label);
+    }
+    // Props are separate skinned models whose Root bone follows a character bone.
+    function makeProp(key, prop, scale) {
+        if (prop.shader !== "butterfly") throw new Error(`Unsupported prop shader ${prop.shader} for ${prop.name}`);
+        const dir = `assets/models/props/${key}/`;
+        const json = suffix => JSON.parse(readFileSync(`${dir}MI_${prop.name}${suffix}.json`, "utf8").replace(/^\uFEFF/, ""));
+        const layers = [butterflyLayer(json(""), "body"), butterflyLayer(json("_2"), "glow")];
+        for (const layer of layers) {
+            for (const path of Object.values(layer.textures))
+                if (!existsSync(dir + path)) throw new Error(`Missing prop texture ${dir}${path}`);
+        }
+        return {
+            name: prop.name, model: `props/${key}/${prop.name}`, folder: `props/${key}/`,
+            bone: prop.parentBone, scale: prop.scale,
+            rotation: [prop.rotation.x, prop.rotation.y, prop.rotation.z],
+            position: [prop.position.x * scale, prop.position.y * scale, prop.position.z * scale],
+            layers, grade: GRADE,
+        };
     }
     const models = {};
     for (const [id, c] of Object.entries(chars)) {
@@ -142,6 +158,7 @@ export function createCatalog() {
                 headAxis: c.headRotAxisUpDown, headOffset: c.headOffsetY, forward: c.headForward,
                 headSide: c.headRotAxis, framing: c.studioFraming,
                 headwear: c.uniforms?.Bangs?.maxRayDistance?.value ?? 0,
+                props: (props[skin?.folder ?? id] ?? []).map(prop => makeProp(skin?.folder ?? id, prop, c.scale ?? 1)),
             };
         }
     }

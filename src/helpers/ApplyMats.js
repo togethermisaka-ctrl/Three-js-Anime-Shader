@@ -4,6 +4,7 @@ import { config as cfg } from "../config/config.js";
 import { hasAsset, getJson } from "../utils/web-utils.js";
 import { loadTex, getColor } from "../utils/three-utils.js";
 import { setupDepthTarget } from "./depth-passes.js";
+import { applyMaterialRules } from "./material-rules.js";
 
 export const ApplyMats = instance => {
     async function warmCache() {
@@ -264,8 +265,7 @@ export const ApplyMats = instance => {
                 defines.IS_TACET = true;
                 uniforms.useUv4 = { value: true };
                 break;
-            case "Taiyangguan":
-                uniforms.metallicBrightness = { value: 3.0 };
+            case "Taiyangguan": // metallicBrightness comes from src/config/materials.js
             case "Up":
             case "Down":
             case "Cloth":
@@ -309,36 +309,15 @@ export const ApplyMats = instance => {
         }
     }
 
-    async function applyCharDefinesUniforms(part, texPrefix, defines, uniforms) {
+    async function applyCharDefinesUniforms(part, label, texPrefix, defines, uniforms) {
         // const mcPrefix = `${cfg.TEXTURES_PATH}CharacterCubeMaps/T_MC_premake`;
 
-        switch (instance.charOrOutfit) {
-            case "Iuno":
-                uniforms.metallicBrightness.value = 1.4;
+        // Scalar exceptions shared with the WebGPU workbench (src/config/materials.js).
+        applyMaterialRules(instance.charOrOutfit, instance.skin.folder, label, defines, uniforms);
 
-                switch (part) {
-                    case "Tacet":
-                        delete defines.IS_TACET;
-                        break;
-                }
-                break;
-            case "Galbrena":
-                switch (part) {
-                    case "Up":
-                    case "Down":
-                        uniforms.subsurfaceColor.value = [0, 0, 0];
-                        uniforms.skinSubsurfaceColor.value = [0, 0, 0];
-                        break;
-                    case "Tacet":
-                        uniforms.useUv4.value = false;
-                        break;
-                }
-                break;
+        switch (instance.charOrOutfit) {
             case "Denia":
                 switch (part) {
-                    case "Up":
-                        uniforms.gCutoff = { value: 0.55 }; // 0.825
-                        break;
                     case "Cloth":
                         defines.HAS_VISIBILITY_MASK = true;
                         defines.HAS_MILKWAY = true;
@@ -349,7 +328,6 @@ export const ApplyMats = instance => {
                         break;
                     case "Hair":
                         defines.HAS_DENIA_FX = true;
-                        uniforms.starTiling = { value: 5.0 };
                         uniforms.addStars = { value: false };
                         uniforms.invSparkleTiling = { value: 1.0 / 6.0 };
                         break;
@@ -371,7 +349,6 @@ export const ApplyMats = instance => {
                         break;
                     case "Up":
                         defines.HAS_MILKWAY = true;
-                        uniforms.gCutoff = { value: 0.55 };
                         uniforms.time = { value: 0.0 };
                         uniforms.sparkleTiling = { value: 8.0 };
                         uniforms.shouldGlowRed = { value: true };
@@ -385,7 +362,6 @@ export const ApplyMats = instance => {
                         break;
                     case "Hair":
                         defines.HAS_DENIA_FX = true;
-                        uniforms.starTiling = { value: 6.0 };
                         uniforms.addStars = { value: false };
                         uniforms.invSparkleTiling = { value: 1.0 / 6.0 };
                         break;
@@ -393,7 +369,6 @@ export const ApplyMats = instance => {
                         defines.HAS_MILKWAY = true;
                         defines.HAS_DENIA_FX = true;
                         uniforms.sparkleTiling = { value: 8.0 };
-                        uniforms.subsurfaceColor.value = [0, 0, 0];
                         uniforms.addStars = { value: true };
                         break;
                 }
@@ -421,7 +396,6 @@ export const ApplyMats = instance => {
                 switch (part) {
                     case "Hair":
                         defines.HAS_DENIA_FX = true;
-                        uniforms.starTiling = { value: 5.0 };
                         uniforms.addStars = { value: false };
                         uniforms.invSparkleTiling = { value: 1.0 / 6.0 };
                         break;
@@ -441,8 +415,6 @@ export const ApplyMats = instance => {
                 }
                 break;
             case "Shorekeeper":
-                uniforms.useNrmA = { value: false };
-
                 switch (part) {
                     case "Bangs":
                         defines.RAY_STEPS = cfg.RAY_STEPS;
@@ -601,6 +573,7 @@ export const ApplyMats = instance => {
         await warmCache();
 
         for (let part of instance.activeChar.parts) {
+            const label = part; // Up02 shares Up's textures and shading below, but keeps its own rules.
             let texPrefix = `${cfg.TEXTURES_PATH}${instance.skin.folder}/${instance.skin.texPrefix}${part}`;
 
             const matData = await getJson(`${texPrefix.replace("T_", "MI_")}.json`);
@@ -638,7 +611,7 @@ export const ApplyMats = instance => {
             uniforms.hasEmission = { value: !!uniforms.emissionColor?.value };
 
             await applyPartDefinesUniforms(part, texPrefix, matData, defines, uniforms);
-            await applyCharDefinesUniforms(part, texPrefix, defines, uniforms);
+            await applyCharDefinesUniforms(part, label, texPrefix, defines, uniforms);
             await applyUniformsBasedOnDefines(part, matData, defines, uniforms);
 
             if (instance.activeChar.isMmd) {

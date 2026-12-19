@@ -3,6 +3,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { asset, type Profile } from "./catalog";
 import { makeMaterials } from "./materials";
+import { loadProps, type Props } from "./props";
 import { Textures } from "./textures";
 import type { Targets } from "./targets";
 import type { Uniforms } from "./uniforms";
@@ -73,7 +74,9 @@ export async function loadCharacter(profile: Profile, targets: Targets, u: Unifo
     lines.renderOrder = 1;
     mesh.parent!.add(lines);
 
+    let props: Props | undefined;
     function dispose() {
+        props?.dispose();
         mixer.stopAllAction();
         mixer.uncacheRoot(root);
         root.removeFromParent();
@@ -84,6 +87,7 @@ export async function loadCharacter(profile: Profile, targets: Targets, u: Unifo
     }
 
     try {
+        if (profile.props?.length) props = await loadProps(profile.props, skeleton, maps, u, signal);
         await maps.ready();
         signal.throwIfAborted();
     } catch (error) {
@@ -100,6 +104,7 @@ export async function loadCharacter(profile: Profile, targets: Targets, u: Unifo
         clips: gltf.animations.length,
         update(dt: number, camera: Vector3) {
             if (dt) mixer.update(dt);
+            props?.update(dt);
             root.updateMatrixWorld(true);
             head.worldToLocal(direction.copy(camera)).normalize();
             // Matches the WebGL viewer: fade out when the head turns away or the camera looks from above.
@@ -109,11 +114,13 @@ export async function loadCharacter(profile: Profile, targets: Targets, u: Unifo
         /** Return to the first frame of the clips. */
         reset() {
             mixer.setTime(0);
+            props?.reset();
             head.quaternion.identity();
             head.rotation[profile.headAxis] = profile.headOffset;
         },
         choose(pass: Pass, showLines = false) {
             mesh.material = materials[pass];
+            props?.show(pass === "color");
             lines.visible = showLines;
         },
         dispose,

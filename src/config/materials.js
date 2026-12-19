@@ -1,8 +1,10 @@
-// Per-character material rules for the WebGPU workbench.
+// Per-character material rules, read by both renderers.
 //
 // The shading algorithms live in gpu/shaders and stay character-agnostic. scripts/catalog.mjs
 // derives a material spec for each part from the textures and exported game material data;
-// the entries here are the hand-tuned exceptions the WebGL viewer hard-codes in ApplyMats.js.
+// the entries here are the hand-tuned exceptions. The WebGL viewer translates them into its
+// uniforms in src/helpers/material-rules.js (exceptions that need extra textures or passes are
+// still written out in ApplyMats.js).
 //
 // Shape: { [model id]: { [part label or "*"]: Partial<MaterialSpec> } }. "*" applies to every
 // part of the model, then the part entry is merged on top. A value of null removes the field.
@@ -43,6 +45,15 @@ export const materialRules = {
         Bangs: { shadowGrade: [0.8, 1.4] },
     },
 };
+
+/**
+ * The rules for one part: the model's "*" entry, then its texture-only skin's, then the part
+ * entries of both. Texture-only skins (Galbrena-2) inherit their model's rules this way.
+ */
+export function rulesFor(model, skin, label) {
+    const sources = [materialRules[model], skin && skin !== model ? materialRules[skin] : undefined];
+    return Object.assign({}, ...["*", label].flatMap(key => sources.map(rules => rules?.[key])));
+}
 
 // Vertex colour G scales the outline width. MMD exports carry no usable vertex colours, so the
 // WebGL viewer substitutes per-part averages of the original game models.

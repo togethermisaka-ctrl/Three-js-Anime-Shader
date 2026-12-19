@@ -4,7 +4,8 @@ import test from "node:test";
 import { BufferGeometry, Float32BufferAttribute, Vector3 } from "three";
 import { MeshoptDecoder } from "meshoptimizer/decoder";
 import { createCatalog } from "../scripts/catalog.mjs";
-import { prepareModel } from "../scripts/models.mjs";
+import { prepareModel, preparePropModel } from "../scripts/models.mjs";
+import { props } from "../src/config/props.js";
 import { chars } from "../src/config/chars.js";
 import { ensureTangents, validTangents } from "../src/three/tangents.js";
 
@@ -74,13 +75,17 @@ test("all profiles resolve their own material groups, icons, texture files and s
         // The two MMD outfits ship without tangent-space normal maps.
         assert.equal(clothing.some(m => !!m.normal), !chars[profile.model].isMmd, id);
         assert.ok((await stat(`assets/icons/${profile.character}-Wuthering-Waves.png`)).size > 0);
-        JSON.stringify(profile, (_, value) => {
+        // Prop textures live under assets/models/<prop folder>/ and are checked below.
+        JSON.stringify({ ...profile, props: undefined }, (_, value) => {
             if (typeof value === "string" && value.endsWith(".png")) textures.add(value);
             if (typeof value === "number") assert.ok(Number.isFinite(value), id);
             return value;
         });
     }
     for (const path of textures) assert.ok((await stat("assets/models/textures/" + path)).size > 0, path);
+    for (const prop of Object.values(models).flatMap(p => p.props))
+        for (const path of prop.layers.flatMap(l => Object.values(l.textures)))
+            assert.ok((await stat(`assets/models/${prop.folder}${path}`)).size > 0, path);
 });
 
 test("unknown model requests cannot enter the asset compiler", async () => {
@@ -139,5 +144,22 @@ test("cached GLBs decode with intact indices, frames, material groups, clips and
             assert.ok(decode(a.POSITION).every(Number.isFinite));
             for (const morph of targets) assert.ok(decode(morph.POSITION).every(Number.isFinite));
         });
+    }
+});
+
+test("prop GLBs keep their Root bone, material groups, extra UV sets and clip", async () => {
+    for (const [char, list] of Object.entries(props)) {
+        for (const prop of list) {
+            const file = await readFile(await preparePropModel(char, prop.name));
+            const end = 20 + file.readUInt32LE(12);
+            const gltf = JSON.parse(file.subarray(20, end));
+            const node = gltf.nodes.find(n => n.skin !== undefined && n.mesh !== undefined);
+            const joints = gltf.skins[node.skin].joints.map(j => gltf.nodes[j].name);
+            assert.ok(joints.includes("Root"), prop.name);
+            assert.ok(node.extras.groups.length >= 2, prop.name);
+            const { attributes } = gltf.meshes[node.mesh].primitives[0];
+            for (const set of [0, 1, 2, 3]) assert.ok(`TEXCOORD_${set}` in attributes, `${prop.name} TEXCOORD_${set}`);
+            assert.equal(gltf.animations?.length ?? 0, Number(!!prop.anim), prop.name);
+        }
     }
 });
