@@ -147,9 +147,7 @@ function cloneWithRenderTargets(origMats, uniforms, textures, keep = true) {
     return mats;
 }
 
-const getColor = (c, fallback = [0.0, 0.0, 0.0], ignoreBlack = false) => (
-    c && !(ignoreBlack && [c.R, c.G, c.B].every(v => v === 0)) ? [c.R, c.G, c.B] : null
-) ?? fallback;
+const getColor = (c, fallback = [0, 0, 0]) => c ? [c.R, c.G, c.B] : fallback;
 
 function createProxyGeometry(mesh, step = 1, rotation = {}) {
     const positions = mesh.geometry.attributes.position;
@@ -216,6 +214,15 @@ const isFacingCam = (() => {
     ) > 0;
 })();
 
+// The head pitches about its right axis. MMD outfits use X/Z instead of Z/Y.
+function updateHeadUniforms({ headBone, mesh, activeChar }) {
+    for (const { uniforms } of mesh.material) {
+        if (!uniforms?.headRight) continue;
+        uniforms.headRight.value.setFromMatrixColumn(headBone.matrixWorld, "xyz".indexOf(activeChar.headRotAxisUpDown)).normalize();
+        uniforms.headForward.value.setFromMatrixColumn(headBone.matrixWorld, "xyz".indexOf(activeChar.headForward)).normalize();
+    }
+}
+
 function onWindowResize(cam, renderer, pixelRatio, renderTargets = [], composer = null) {
     const w = window.innerWidth, h = window.innerHeight;
 
@@ -236,6 +243,6 @@ export {
     loadOrComputeTangents, getGeometrySize, pruneMorphTargets,
     loadTex, cloneWithRenderTargets, getColor,
     createProxyGeometry,
-    updateTimeUniforms, isFacingCam,
+    updateTimeUniforms, updateHeadUniforms, isFacingCam,
     onWindowResize
 };

@@ -12,7 +12,7 @@ uniform vec3 lightTint;
 uniform vec3 rimTint;
 uniform vec3 ambientTint;
 uniform vec3 shadowTint;
-uniform float tintStrength;
+uniform vec3 middleTint;
 uniform bool isWarmPalette;
 
 uniform float specularExp;
@@ -22,6 +22,7 @@ uniform float exposure;
 uniform float invGamma;
 uniform float saturation;
 uniform float hairSaturation;
+uniform bool enableColorGrading;
 
 #ifdef USE_SCREEN_SPACE_RIM
 
@@ -74,7 +75,6 @@ uniform float ssShadowSaturation;
 // Textures
 
 uniform sampler2D base;
-uniform bool isFur;
 uniform bool useMainTexA;
 uniform float aCutoff;
 uniform float gCutoff;
@@ -96,7 +96,7 @@ uniform sampler2D outlineMask;
 uniform bool hasOutlineMask;
 #endif
 
-#if defined(USE_SCREEN_SPACE_RIM) || defined(IS_FACE)
+#if defined(USE_SCREEN_SPACE_RIM) || defined(RAY_STEPS) || defined(IS_FACE)
 uniform highp sampler2D depthTex;
 uniform vec2 depthScreen;
 uniform vec3 depthCam;
@@ -109,7 +109,11 @@ uniform bool useUv4;
 #elif defined(IS_FACE)
 
 uniform sampler2D faceSdf;
+uniform sampler2D earMask;
 uniform float faceShadowWidth;
+
+uniform vec3 headRight;
+uniform vec3 headForward;
 
 uniform sampler2D bangsDepth;
 uniform float ssShadowOffset;
@@ -197,7 +201,13 @@ uniform float bandAdd;
 
 #elif defined(IS_BODY)
 
+uniform vec3 rampSolid;
+uniform float rampSolidStrength;
+
 uniform sampler2D metallicMatCap;
+uniform bool disableMetallic;
+uniform bool useNormalsForMetallic;
+
 uniform sampler2D ftm;
 uniform bool hasFtm;
 
@@ -238,16 +248,25 @@ uniform float invSparkleTiling;
 
     #endif
 
+#elif defined(IS_AEMEATH_FX)
+
+#define PARALLAX_STEPS 16
+uniform sampler2D idMap;
+uniform bool enableFxColorGrading;
+uniform float fxExposure;
+uniform float heartExposure;
+
 #endif
 
 varying vec2 vUv;
+#if defined(IS_FUR) || defined(IS_AEMEATH_FX)
 varying vec2 vUv2;
-#ifdef IS_TACET
+#elif defined(IS_TACET)
 varying vec2 vUv4;
 #endif
 
 varying vec3 vNormal;
-#if defined(USE_TANGENT_BASIS) || defined(IS_EYE)
+#if defined(USE_TANGENT_BASIS)
 varying vec3 vTangent;
 varying vec3 vBitangent;
 #endif
@@ -263,12 +282,12 @@ vec3 adjustSat(vec3 c, float sat) { return mix(vec3(dot(c, LUM)), c, sat); }
 float smootherstep(float e0, float e1, float x);
 float GTTonemap(float x);
 
-#if defined(USE_SCREEN_SPACE_RIM) || defined(IS_FACE)
+#if defined(USE_SCREEN_SPACE_RIM) || defined(RAY_STEPS) || defined(IS_FACE)
 
 float linearizeDepth(float z);
 float linearizeDepth(sampler2D depth, vec2 uv);
 
-    #if defined(IS_FACE) || defined(RAY_STEPS)
+    #if defined(RAY_STEPS) || defined(IS_FACE)
 
 float screenSpaceShadow(vec2 dir, sampler2D tex, vec2 uv, float mask, inout float lightIntensity);
 
@@ -308,12 +327,18 @@ void main() {
     vec4 baseTex = texture2D(base, eyeUv);
 
 #ifdef USE_EYE_HIGHLIGHTS
-    float eyeHighlight = texture2D(eyeHighlight, vUv)[useMmdEyeHighlights ? 3 : 0];
-    float eyeHighlight2 = useMmdEyeHighlights ? 0.0 : texture2D(eyeHighlight2, vUv).r;
-    vec3 eyeHighlights = (eyeHighlight + eyeHighlight2) * eyeHighlightColor;
+    vec3 eyeHighlights = (
+        texture2D(eyeHighlight, vUv)[useMmdEyeHighlights ? 3 : 0] +
+        (useMmdEyeHighlights ? 0.0 : texture2D(eyeHighlight2, vUv).r)
+    ) * eyeHighlightColor;
 #endif
+#elif defined(IS_AEMEATH_FX)
+    #include <aemeath_fx>
+    return;
+#elif defined(IS_FUR)
+    vec4 baseTex = texture2D(base, vUv2);
 #else
-    vec4 baseTex = texture2D(base, isFur ? vUv2 : vUv);
+    vec4 baseTex = texture2D(base, vUv);
 #endif
 
     vec3 baseColor = baseTex.rgb;
@@ -379,7 +404,10 @@ void main() {
         normal = normalize(tbn * tangentNormal);
 #endif
 
-        metalness = max(nrm.b * step(0.5, nrm.b), useNrmA ? invNrmA * step(0.425, invNrmA) : 0.0);
+#ifdef IS_BODY
+        if (!disableMetallic)
+            metalness = max(nrm.b * step(0.5, nrm.b), useNrmA ? invNrmA * step(0.425, invNrmA) : 0.0);
+#endif
     }
 
     float NdotV = dot(normal, vViewDir);
@@ -397,12 +425,7 @@ void main() {
     if (shouldGlowRed)
         milkwayTex += vec3(1.0, 0.0, 0.18) * (facing * facing * 0.81636);
 
-    if (isDeniaChest) {
-        #include <blackhole_fragment>
-        return;
-    }
-
-    if (texture2D(milkwayMask, vUv).g > 0.5) {
+    if (isDeniaChest || texture2D(milkwayMask, vUv).g > 0.5) {
         gl_FragColor = vec4(baseColor + milkwayTex, 1.0);
         return;
     }
@@ -422,20 +445,28 @@ void main() {
     float lightIntensity;
 #endif
 
-#if defined(IS_FACE) || defined(USE_SCREEN_SPACE_RIM)
+
+#if defined(IS_FACE) || defined(RAY_STEPS) || defined(USE_SCREEN_SPACE_RIM)
     vec2 screenUv = gl_FragCoord.xy / depthScreen;
 #endif
 
 #ifdef IS_FACE
-    vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), normal));
-    float RdotL = dot(right.xy, lightDir.xy);
+    float RdotL = dot(headRight, lightDir);
+    RdotL = (RdotL < 0.0 ? -1.0 : 1.0) * max(abs(RdotL), 0.05); // The nose should always have some shadow on one side
 
-    vec2 sdfUv = vec2(mix(1.0 - vUv.x, vUv.x, step(0.0, RdotL)), vUv.y);
-    float faceShadow = texture2D(faceSdf, sdfUv).r;
+    vec2 headLightDir = vec2(RdotL, dot(headForward, lightDir));
+    headLightDir *= inversesqrt(max(dot(headLightDir, headLightDir), EPSILON));
+    float angle = acos(headLightDir.y) / PI * 2.0;
 
-    float angle = acos(RdotL) / PI * 2.0;
-    angle = mix(angle - 1.0, 1.0 - angle, step(0.0, RdotL));
-    lightIntensity *= smoothstep(angle - faceShadowWidth, angle + faceShadowWidth, faceShadow);
+    vec4 sdf = texture2D(faceSdf, vec2(RdotL >= 0.0 ? vUv.x : 1.0 - vUv.x, vUv.y));
+
+    float thresholdF = mix(-faceShadowWidth, 1.0 + faceShadowWidth, clamp(angle, 0.0, 1.0));
+    float thresholdB = mix(-faceShadowWidth, 1.0 + faceShadowWidth, clamp(angle - 1.0, 0.0, 1.0));
+
+    float sdfBlend = smoothstep(0.88, 1.12, angle);
+    float thr = mix(thresholdF, thresholdB, sdfBlend);
+    float faceLit = smoothstep(thr - faceShadowWidth, thr + faceShadowWidth, mix(sdf.r, sdf.a, sdfBlend));
+    lightIntensity = mix(faceLit, lightIntensity, texture2D(earMask, vUv).r);
 
     vec2 bangsDir = normalize(lightDir.xy * NdotL + vec2(0.0, 1.0) * 0.5); // artistic top-light contribution
     float ssShadowMask = screenSpaceShadow(bangsDir, bangsDepth, screenUv, eyeArea, lightIntensity);
@@ -478,10 +509,14 @@ void main() {
     } else {
         lightIntensity = 1.0 - shadow;
     }
-
 #ifdef RAY_STEPS
     float ssShadowMask = screenSpaceShadow(vec2(0.0, 1.0), upDepth, screenUv, 0.0, lightIntensity);
 #endif
+#elif defined(IS_BODY)
+    if (useMainTexA) {
+        float solid = (min(min(baseTex.a, 0.5) * 2.0 / rampSolid.y, 1.0) - (0.5 - rampSolid.z * 0.5)) / rampSolid.z;
+        lightIntensity *= mix(1.0, clamp(solid, 0.0, 1.0), rampSolidStrength);
+    }
 #endif
 
     float rimIntensity = 0.0;
@@ -515,11 +550,8 @@ void main() {
     if (hasRamp)
 #endif
     shadow = 1.0 - lightIntensity;
-
     shadow -= min(rimIntensity, 1.0);
-    vec3 shadowTint = adjustSat(shadowTint, tintStrength);
 
-    vec3 lightTint = adjustSat(lightTint, tintStrength);
     vec3 lightColor = directionalLights[0].color * lightTint;
     vec3 directionalLight = lightIntensity * lightColor;
 
@@ -538,19 +570,29 @@ void main() {
 
 #ifdef IS_BODY
     float ftmG = hasFtm ? texture2D(ftm, vUv).g : 0.0;
-    metalness = max(metalness, smootherstep(0.7, 1.0, ftmG));
+
+    if (!disableMetallic)
+        metalness = max(metalness, smootherstep(0.7, 1.0, ftmG));
 
     if (metalness > 0.0) {
-        vec3 r = normalize(
-            reflect(vViewDir, normal) +
-            reflect(lightDir, normal) * NdotL
-        );
-        float m = 2.0 * sqrt(
-            r.x * r.x +
-            r.y * r.y +
-            (r.z + 1.0) * (r.z + 1.0)
-        );
-        vec4 mc = texture2D(metallicMatCap, r.xy / m + 0.5);
+        vec2 mcUv;
+
+        if (useNormalsForMetallic) {
+            mcUv = normal.xy * 0.5 + 0.5;
+        } else {
+            vec3 r = normalize(
+                reflect(vViewDir, normal) +
+                reflect(lightDir, normal) * NdotL
+            );
+            float m = 2.0 * sqrt(
+                r.x * r.x +
+                r.y * r.y +
+                (r.z + 1.0) * (r.z + 1.0)
+            );
+            mcUv = r.xy / m + 0.5;
+        }
+
+        vec4 mc = texture2D(metallicMatCap, mcUv);
 
         float ramp = 1.07 + smootherstep(0.3, 1.0, mc.a) * (-2.58 - 1.07) - shadow;
         float metalSpec = mix(ramp * nrm.a, 1.5, step(0.99, ramp) * invNrmA);
@@ -575,10 +617,10 @@ void main() {
     rimIntensity = smoothstep(rimThreshold - 0.01, rimThreshold + 0.01, rimIntensity);
 #endif
 
-    vec3 rim = rimIntensity * directionalLights[0].color * adjustSat(rimTint, tintStrength);
+    vec3 rim = rimIntensity * directionalLights[0].color * rimTint;
 
     vec3 finalLighting = directionalLight + specular + rim;
-    finalLighting += ambientLightColor * adjustSat(ambientTint, tintStrength);
+    finalLighting += ambientLightColor * ambientTint;
     finalLighting *= mix(vec3(1.0), shadowTint, shadow);
 
 #if defined(IS_OUTLINE) && defined(USE_COLOR_BURN_OUTLINES)
@@ -635,7 +677,6 @@ void main() {
     if (hasSubsurfaceColor || hasSkinSubsurfaceColor) {
         float skin = hasFtm ? step(ftmG, 0.0) : hasId ? texture2D(idMap, vUv).r : 0.0;
         float sss = (smootherstep(0.25, 0.0, halfNdotL) - baseShadow) * 3.0 - aoShadow - metalness;
-        vec3 middleTint = isWarmPalette ? (lightTint + shadowTint) * 0.5 : vec3(1.0);
 
         if (hasSubsurfaceColor)
             color = mix(baseColor, subsurfaceColor * middleTint, clamp(sss - skin, 0.0, 1.0));
@@ -647,7 +688,7 @@ void main() {
 
     color *= finalLighting;
 
-#if defined(IS_FACE) || defined(RAY_STEPS)
+#if defined(RAY_STEPS) || defined(IS_FACE)
     color = mix(color, adjustSat(color * ssShadowBrightness, ssShadowSaturation), ssShadowMask);
 #endif
 
@@ -658,21 +699,23 @@ void main() {
     color += eyeHighlights;
 #endif
 
-    // Color Grading
-    color *= exposure;
-    color = vec3(GTTonemap(color.r), GTTonemap(color.g), GTTonemap(color.b));
-    color = pow(color, vec3(invGamma));
-    color = adjustSat(color, saturation);
+    if (enableColorGrading)
+        color *= exposure;
 
+    color = vec3(GTTonemap(color.r), GTTonemap(color.g), GTTonemap(color.b));
+
+    if (enableColorGrading) {
+        color = pow(color, vec3(invGamma));
+
+        if (saturation != 1.0) color = adjustSat(color, saturation);
 #ifdef IS_HAIR
-    color = adjustSat(color, hairSaturation);
-#else
-    if (isFur) {
-        float rim = 1.0 - abs(NdotV); // double-sided
-        rim = pow(rim, 3.25);
-        gl_FragColor = vec4(color, baseTex.r * rim);
-        return;
+        if (hairSaturation != 1.0) color = adjustSat(color, hairSaturation);
+#endif
     }
+
+#ifdef IS_FUR
+    gl_FragColor = vec4(color, baseTex.r * pow(1.0 - abs(NdotV), 3.25));
+    return;
 #endif
 
 #ifdef HAS_DENIA_FX
@@ -730,7 +773,7 @@ float GTTonemap(float x) {
     return T_x * w0_x + L_x * w1_x + S_x * w2_x;
 }
 
-#if defined(USE_SCREEN_SPACE_RIM) || defined(IS_FACE)
+#if defined(USE_SCREEN_SPACE_RIM) || defined(RAY_STEPS) || defined(IS_FACE)
 
 // Convert a sampled depth-buffer value into view-space depth (distance from the camera)
 float linearizeDepth(float z) {
@@ -743,7 +786,7 @@ float linearizeDepth(sampler2D depth, vec2 uv) {
     return linearizeDepth(texture2D(depth, uv).r);
 }
 
-    #if defined(IS_FACE) || defined(RAY_STEPS)
+    #if defined(RAY_STEPS) || defined(IS_FACE)
 
         #ifdef RAY_STEPS
 
@@ -760,12 +803,13 @@ float screenSpaceShadow(vec2 dir, sampler2D tex, vec2 uv, float mask, inout floa
     float ssShadow = 1.0;
 
 #ifdef RAY_STEPS
-    vec2 rayOffset = dir * (maxRayDistance / depthScreen) * (2.0 / receiverZ);
+    float raySteps = float(RAY_STEPS);
+    vec2 rayOffset = dir * (maxRayDistance * 2.0 / (depthScreen * receiverZ));
     float occlusion = 0.0;
 
     for (int i = 0; i < RAY_STEPS; i++) {
         // Sample more densely near the pixel to capture finer details that evenly spaced samples might miss
-        float s = (float(i) + 0.5) / float(RAY_STEPS);
+        float s = (float(i) + 0.5) / raySteps;
         float t = s * s;
         vec2 suv = uv + rayOffset * t;
         if (any(lessThan(suv, vec2(0.0))) || any(greaterThan(suv, vec2(1.0)))) break;

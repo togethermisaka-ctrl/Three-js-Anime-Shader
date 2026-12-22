@@ -1,6 +1,6 @@
 import { DoubleSide, type Node } from "three/webgpu";
-import { attribute, dot, float, Fn, mix, tangentView, texture, uv, vec3, vec4 } from "three/tsl";
-import { body, eyes, lighting, outline } from "./bindings";
+import { attribute, dot, float, Fn, mix, sampler, tangentView, texture, uv, vec3, vec4 } from "three/tsl";
+import { body, eyes, heart, lighting, outline } from "./bindings";
 import type { MaterialSpec, Profile } from "./catalog";
 import type { Textures } from "./textures";
 import type { Targets } from "./targets";
@@ -25,6 +25,18 @@ function surface(spec: MaterialSpec, profile: Profile, maps: Textures, targets: 
     const mat = material(spec.label);
     const { kind } = spec;
     const mask = spec.visibility && texture(maps.get(spec.visibility), uv()).g;
+    if (spec.heartMap) {
+        const heights = texture(maps.get(spec.heartMap));
+        const viewTS = vec3(dot(view, tangentView), dot(view, bitangent), dot(view, normal));
+        const coords = heart.heartCoords({ st: uv(), viewTS, heights, filtering: sampler(heights) });
+        const base = texture(maps.get(spec.base, "color"), coords);
+        const color = heart.heartColor({ rgb: base.rgb, st: uv(), layoutUV: uv(2), viewTS });
+        mat.transparent = true;
+        mat.fragmentNode = vec4(lighting.inspectMode({
+            color, albedo: base.rgb, n: normal, depth: viewDepth, distance: u.distance, mode: u.mode,
+        }), base.a);
+        return { mat, overlay: undefined };
+    }
     const st = spec.parallax ? eyes.eyeCoords({
         st: uv(), v: view, t: tangentView, b: bitangent,
         mask: texture(maps.get(spec.parallax), uv()).g, amount: spec.eyeDepth ?? 0,
@@ -47,7 +59,9 @@ function surface(spec: MaterialSpec, profile: Profile, maps: Textures, targets: 
     const nv = dot(n, view).clamp(0, 1);
     const ao = spec.useAlphaMask ? base.a : float(1);
     const diffuse = lighting.diffuseBand({ nl, occlusion: ao });
-    const ctx = { spec, profile, maps, targets, u, n, nl, nv, ao, packed };
+    // The headwear shadow uses a fixed tangent-space tilt for the fringe only.
+    const hairLight = spec.tiltedHair ? dot(normal.sub(tangentView).add(bitangent).normalize(), u.light) : nl;
+    const ctx = { spec, profile, maps, targets, u, n, nl: hairLight, nv, ao, packed };
     const terms: SurfaceTerms = { albedo: base.rgb, direct: diffuse, metal: float(0), cap: vec4(1) };
     const lit = builders[kind]?.(ctx, terms) ?? terms;
     let alpha: Node<"float"> = float(1);

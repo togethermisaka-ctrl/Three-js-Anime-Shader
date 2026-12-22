@@ -2,14 +2,26 @@ I wanted an anime-style shader that runs on the web but couldn't find one anywhe
 
 Note: Assets are downloaded on the first visit. Once cached, pages load in just 1–2 seconds on PC.
 
-<p><img width="1600" height="900" alt="Anime-Style Shading of 3D Models (Three.js / GLSL)" src="https://github.com/user-attachments/assets/44a498f6-60e8-482c-a2f4-1d078a1c51e6" /></p>
+<p align="center"><img width="882" height="496" alt="" src="https://github.com/user-attachments/assets/f130fcb9-19da-4e39-a179-4a10cef8371f" /></p>
+<p align="center"><img width="882" height="496" alt="Anime-Style Shading of 3D Models (Three.js / GLSL)" src="https://github.com/user-attachments/assets/bbe37d8e-e136-4959-802f-5cad2b658180" /></p>
+<p align="center"><img width="882" height="496" alt="" src="https://github.com/user-attachments/assets/1d1d01bc-e15c-4098-b6d7-9811f6119798" /></p>
+<p align="center"><img width="882" height="496" alt="Anime-Style Shading of 3D Models (Three.js / GLSL)" src="https://github.com/user-attachments/assets/7c6d5aec-5619-4779-bb50-157c5dee6dfb" /></p>
+<details>
+<summary>Clothing Toggles</summary>
+<p align="center"><img width="882" height="496" alt="Anime-Style Shading of 3D Models (Three.js / GLSL)" src="https://github.com/user-attachments/assets/4192e91b-58b4-4655-b41d-8771c3167bc2" /></p>
+</details>
+<details>
+<summary>Shorekeeper's Blue "Flaming" Butterfly</summary>
+<p align="center"><img width="882" height="496" alt="Shorekeeper's Butterfly (Three.js / GLSL Anime Shader" src="https://github.com/user-attachments/assets/8d5698de-22f2-431a-915c-6a80ad2f88d4" /></p>
+</details>
+<details>
+<summary>Denia's Arms and Legs</summary>
 <p align="center"><img width="882" height="498" alt="Denia's Legs (Three.js Anime Shader)" src="https://github.com/user-attachments/assets/b17b7b0a-abbd-4a22-87bd-8d53109a879a" /></p>
-<p align="center">Clothing Toggles</p>
-<p align="center"><img width="882" height="496" alt="Anime-Style Shading of 3D Models (Three.js / GLSL)" src="https://github.com/user-attachments/assets/31d8b778-649b-4712-899c-c108c23110a0" /></p>
-<p align="center"><img width="882" height="496" alt="Shorekeeper's Butterfly (Three.js / GLSL Anime Shader)" src="https://github.com/user-attachments/assets/fe5cd40c-3676-4973-8d73-70cc0e3dec86" /></p>
+</details>
 
 ## Characters
 These links are just shortcuts. You can freely switch between characters and outfits anytime.
+- [Aemeath](https://zaneatega.github.io/Three-js-Anime-Shader?char=aemeath)
 - [Augusta](https://zaneatega.github.io/Three-js-Anime-Shader?char=augusta)
 - [Denia](https://zaneatega.github.io/Three-js-Anime-Shader?char=denia)
     - [Default Outfit](https://zaneatega.github.io/Three-js-Anime-Shader?char=denia)
@@ -26,7 +38,7 @@ These links are just shortcuts. You can freely switch between characters and out
 
 - **Nov. 9, 2025** (Initial commit):
     - Inverted Hull Outlines (see **12/17/26** for the current implementation)
-    - Anime face shadows using an SDF texture, switching between normal and mirrored UVs based on light direction
+    - SDF-Based Anime Face Shadows (see **12/20/26** for the current implementation)
     - Blinn-Phong Specular
     - Fresnel
     - Rim Lighting
@@ -35,8 +47,8 @@ These links are just shortcuts. You can freely switch between characters and out
     - Post-processing Bloom using `UnrealBloomPass`
 - **05/29/26:** Stylized metallic matcap lookup using combined view and light reflection vectors instead of view-space normals
 - **11/11/26:**
-    - **Hair Shading:** A smoothstep over Half-Lambert, where WuWa's `ShadowProcess` and `ShadowWidth` set position and transition width, with HM.g and shadow offset parameters shifting the shadow edge.
-        - Main texture alpha multiplies in a solid shadow
+    - **Shadows:** A smoothstep over half-Lambert, where the main texture's alpha enforces baked occlusion and multiplies in solid shadows, with `SolidShadowProcess` controlling how much alpha is needed to reach full shadow and `SolidShadowWidth` controlling the transition.
+    - **Hair Shading:** A smoothstep over half-Lambert, where WuWa's `ShadowProcess` and `ShadowWidth` set position and transition width, with HM.g and shadow offset parameters shifting the shadow edge.
     - **Hair Highlights:** Three bands positioned by HN.g and shifted by camera pitch and grazing angle, with colors from a ramp.
         - Masking: HM.r or HM.b and rim, with strength blending from `HighlightColorIntensity` in light and `_Dark` in shadow
         - `ScaleArea` makes the bands wider and softer or narrower and sharper depending on viewing angle, never going below `Scale`.
@@ -55,7 +67,8 @@ These links are just shortcuts. You can freely switch between characters and out
     - Blends WuWa's `OutlineColor` and `OutlineColorTint` with my Color Burn approach
     - Note: This is my own take, not derived from however WuWa does it
 - **12/19/26:** Hats and other headwear use screen-space ray marching to cast shadows
-- **Special Effects:** Fur, Denia's Arms and Legs, Denia's Hair Sparkles, Shorekeeper's Blue "Flaming" Butterfly
+- **12/20/26:** Face shadows use an SDF texture, mirroring UVs and blending between the R and A channels based on the light direction relative to the head's right and forward axes
+- **Special Effects:** Aemeath's Heart, Denia's Arms and Legs, Denia's Hair Sparkles, Fur, Shorekeeper's Blue "Flaming" Butterfly
 
 ## Usage
 
@@ -143,5 +156,6 @@ Just show me what you're making with it! (credits appreciated)
     - Helped me figure out how some textures are meant to be used
 - [Phoebe Face Lab](https://phoebe-face-lab.vercel.app/) - See-Through Bangs
 - [Jonn](https://wheresjonn.gumroad.com/) - Went over his shader in Blender to get a general idea of how Denia's arms and legs worked
+- [丁不是三分仪](https://www.aplaybox.com/details/model/rkhv9hm79ei0) - I used their Aemeath Blender project as a reference for the heart's Parallax Occlusion Mapping
 - Claude - Shorekeeper's Butterfly: I gave it the game's textures and JSON material configurations, and it used those to figure out how the effect worked and put together a standalone demo. Impressive. Very nice. I was left with the comparatively boring job of creating the system for adding and managing character props.
 - Game Assets: HoyoToon, sentination1999, encore.moe, & startorch.academy - Saved me quite a bit of time compared to digging through game files in FModel

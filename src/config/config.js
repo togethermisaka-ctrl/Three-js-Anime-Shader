@@ -1,4 +1,4 @@
-import { Vector2, Vector3, MathUtils } from "three";
+import { Vector2, Vector3, MathUtils, Color } from "three";
 
 export const config = {
     SHADERS_PATH: "./shaders/",
@@ -44,13 +44,13 @@ export const config = {
         outlineMaxBrightness: { value: 0.25 }, // 0.35 // Adjust this before light influence
         outlineColorsBlend: { value: 0.5 }, 
 
-        morphTextureStride: { value: 1 },
-
         aCutoff: { value: 0.0 },
         gCutoff: { value: 0.0 },
-        isFur: { value: false },
         hasNrm: { value: false },
-        useNrmA: { value: true }
+        useNrmA: { value: true },
+        disableMetallic: { value: false },
+        useNormalsForMetallic: { value: false },
+        enableColorGrading: { value: true }
     },
 
     PALETTES: [ // JaredNyts
@@ -106,3 +106,20 @@ export const config = {
 };
 
 config.FOV_FACTOR = Math.tan(MathUtils.degToRad(50) / 2) / Math.tan(MathUtils.degToRad(config.FOV) / 2);
+
+// Shared with the Node catalog builder. Keep the palette independent of browser utilities.
+function adjustSat(hex, strength) {
+    const color = new Color(hex);
+    const lum = color.r * 0.2126 + color.g * 0.7152 + color.b * 0.0722;
+    return new Color(lum, lum, lum).lerp(color, strength);
+}
+
+for (const palette of config.PALETTES) {
+    for (const key of ["lightTint", "shadowTint", "ambientTint", "rimTint"])
+        palette[key] = { value: adjustSat(palette[key], palette.tintStrength) };
+
+    palette.middleTint = { value: palette.lightTint.value.clone().lerp(palette.shadowTint.value, 0.5) };
+    palette.isWarmPalette = { value: !palette.isCool };
+    delete palette.tintStrength;
+    delete palette.isCool;
+}

@@ -43,9 +43,17 @@ export const materialRules = {
         // The sun crest has no tangent-space detail; its normal map only marks metal.
         Taiyangguan: { metallicBrightness: 3, flatNormal: true },
     },
+    Aemeath: {
+        "*": { ftm: null }, // Its FTM files are unused by the reference shader.
+        Bangs: { offset: [0.17619, 0.869602, 1.623412] },
+        Up: { useNormalAlpha: false },
+        Down: { useNormalAlpha: false },
+        Item: { useNormalAlpha: false, emission: null },
+        Fx: { kind: "heart" },
+    },
     Shorekeeper: {
         "*": { useNormalAlpha: false },
-        Bangs: { shadowGrade: [0.8, 1.4] },
+        Bangs: { shadowGrade: [0.8, 1.4], tiltedHair: true },
     },
 };
 

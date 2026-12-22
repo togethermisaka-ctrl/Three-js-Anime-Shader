@@ -48,7 +48,7 @@ export function shade({ albedo, n, direct, invRough, metal, cap, brightness }: S
     }).mul(u.rim.greaterThan(0).select(1, 0));
     return lighting.shadeSurface({
         rgb: albedo, n, v: view, l: u.light, direct, rim, lightTint: u.lightTint, shadowTint: u.shadowTint,
-        ambientTint: u.ambientTint, rimTint: u.rimTint, strength: u.strength, invRough, metal, cap, brightness,
+        ambientTint: u.ambientTint, rimTint: u.rimTint, invRough, metal, cap, brightness,
     });
 }
 
@@ -65,7 +65,7 @@ export function outlinePass(label: string, u: Uniforms, weight: Scalar | number,
     const light = lighting.shadeSurface({
         rgb: white, n, v: view, l: u.light, direct: lighting.diffuseBand({ nl: dot(n, u.light).max(0), occlusion: 1 }),
         rim: 0, lightTint: u.lightTint, shadowTint: u.shadowTint, ambientTint: u.ambientTint, rimTint: u.rimTint,
-        strength: u.strength, invRough: 1, metal: 0, cap: vec4(1), brightness: 1,
+        invRough: 1, metal: 0, cap: vec4(1), brightness: 1,
     });
     return { mat, light };
 }

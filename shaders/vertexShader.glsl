@@ -2,8 +2,6 @@
 #include <skinning_pars_vertex>
 #include <morphtarget_pars_vertex>
 
-uniform int morphTextureStride; // geometry.morphAttributes - position: 1, normal: 2, color: 3
-
 vec3 getMorph2(const in int baseIndex, const in int morphTargetIndex, const in int offset) {
 	int texelIndex = baseIndex + offset;
 	int width = int(morphTargetsTextureSize.x);
@@ -16,8 +14,9 @@ vec3 getMorph2(const in int baseIndex, const in int morphTargetIndex, const in i
 }
 
 varying vec2 vUv;
+#if defined(IS_FUR) || defined(IS_AEMEATH_FX)
 varying vec2 vUv2;
-#ifdef IS_TACET
+#elif defined(IS_TACET)
 attribute vec2 uv4;
 varying vec2 vUv4;
 #endif
@@ -26,7 +25,7 @@ varying vec4 vViewPos;
 varying vec3 vViewDir;
 
 varying vec3 vNormal;
-#if defined(USE_TANGENT_BASIS) || defined(IS_EYE)
+#if defined(USE_TANGENT_BASIS)
 attribute vec4 tangent;
 varying vec3 vTangent;
 varying vec3 vBitangent;
@@ -45,6 +44,8 @@ attribute vec3 color;
 	#endif
 
 uniform float outlineBaseDistance;
+uniform float outlineInvBaseDistance;
+
 uniform float outlineWidth;
 uniform float outlineWidthMult;
 uniform float minOutlineWidth;
@@ -53,14 +54,15 @@ uniform float minOutlineWidth;
 
 void main() {
 	vUv = uv;
+#if defined(IS_FUR) || defined(IS_AEMEATH_FX)
 	vUv2 = uv2;
-#ifdef IS_TACET
+#elif defined(IS_TACET)
 	vUv4 = uv4;
 #endif
 
 	#include <beginnormal_vertex>
 
-	int morphBaseIndex = gl_VertexID * int(morphTextureStride);
+	int morphBaseIndex = gl_VertexID; // morphTextureStride // geometry.morphAttributes - position: 1, normal: 2, color: 3
 
 	for (int i = 0; i < MORPHTARGETS_COUNT; i++) { // morphnormal_vertex
 		if (morphTargetInfluences[i] > 0.0) objectNormal += getMorph2(morphBaseIndex, i, 1) * morphTargetInfluences[i];
@@ -77,9 +79,16 @@ void main() {
 	#include <skinning_vertex>
 
 	vNormal = normalize(normalMatrix * objectNormal);
-#if defined(USE_TANGENT_BASIS) || defined(IS_EYE)
-	vTangent = normalize(normalMatrix * tangent.xyz);
-	vBitangent = normalize(cross(vNormal, vTangent) * tangent.w);
+
+#if defined(USE_TANGENT_BASIS)
+	vec3 objectTangent = tangent.xyz;
+#ifdef USE_SKINNING
+	objectTangent = (skinMatrix * vec4(objectTangent, 0.0)).xyz;
+#endif
+	vec3 T = normalize(normalMatrix * objectTangent);
+	T = normalize(T - vNormal * dot(vNormal, T)); // re-orthogonalize against the skinned normal
+	vTangent = T;
+	vBitangent = normalize(cross(vNormal, T) * tangent.w);
 #endif
 
 	vViewPos = modelViewMatrix * vec4(transformed, 1.0);
@@ -89,7 +98,7 @@ void main() {
 	float colorG = color.g;
 #endif
 
-	float distScale = 1.0 + abs(-vViewPos.z / outlineBaseDistance - 1.0);
+	float distScale = 1.0 + abs(-vViewPos.z * outlineInvBaseDistance - 1.0);
 	if (-vViewPos.z > outlineBaseDistance) distScale = min(distScale, 2.0);
 
 	vec2 outlineDir = vNormal.xy * inversesqrt(dot(vNormal.xy, vNormal.xy) + EPSILON);

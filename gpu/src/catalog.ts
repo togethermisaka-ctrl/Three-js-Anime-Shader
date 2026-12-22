@@ -28,7 +28,7 @@ export interface MaterialSpec {
     part: string;
     label: string;
     hidden: boolean;
-    kind: "face" | "eye" | "body" | "hair" | "fx" | "fur" | "tacet" | "other";
+    kind: "face" | "eye" | "body" | "hair" | "heart" | "fx" | "fur" | "tacet" | "other";
     base: string;
     greenCut: number;
     emission?: RGB;
@@ -46,9 +46,14 @@ export interface MaterialSpec {
         burn: number;
     };
     hairMask?: string;
+    tiltedHair?: boolean;
     shadow?: [number, number, number, number];
     offset?: RGB;
     bands?: Bands;
+    heartMap?: string;
+    earMask?: string;
+    /** Alpha threshold, transition width and strength of the body shadow. */
+    solidShadow?: RGB;
     sdf?: string;
     faceMask?: string;
     eyebrows?: string;
@@ -133,12 +138,11 @@ export interface Profile {
 }
 
 export interface Palette {
-    lightTint: number;
-    shadowTint: number;
-    ambientTint: number;
-    rimTint: number;
-    tintStrength: number;
-    isCool?: boolean;
+    lightTint: RGB;
+    shadowTint: RGB;
+    ambientTint: RGB;
+    rimTint: RGB;
+    midTint: RGB;
 }
 
 declare const __GPU_CATALOG__: { models: Record<string, Profile>; palettes: Palette[]; fov: number };

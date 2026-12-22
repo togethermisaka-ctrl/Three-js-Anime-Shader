@@ -99,8 +99,12 @@ const _toggleLayersShorekeeper = (() => {
         butterfly.origZ = butterfly.root.position.z;
     }
 
+    // Restoring a cached model must not move the prop or replay a voice line.
+    toggle.propsVisible = () => stage < 2;
+
     function toggle() {
         stage = (stage + 1) % STAGES;
+        butterfly.mesh.visible = toggle.propsVisible();
 
         switch (stage) {
             case 1:
@@ -110,7 +114,6 @@ const _toggleLayersShorekeeper = (() => {
                 _requestVoiceline(true);
                 break;
             case 2:
-                butterfly.mesh.visible = false;
                 _requestVoiceline(true);
                 break;
             case 3:
@@ -127,7 +130,6 @@ const _toggleLayersShorekeeper = (() => {
                     mat.visible = true;
                 }
 
-                butterfly.mesh.visible = true;
                 butterfly.root.position.z = butterfly.origZ;
 
                 bangs.uniforms.disableHairHighlights.value = false;

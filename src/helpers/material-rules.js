@@ -7,6 +7,9 @@ import { rulesFor } from "../config/materials.js";
 const translate = {
     // Iuno's Tacet part is lit: drop the unlit decal path.
     kind: (value, defines) => { if (value !== "tacet") delete defines.IS_TACET; },
+    tiltedHair: (value, defines) => { defines.USE_TANGENT_BASIS = value; },
+    offset: (value, defines, uniforms) => { uniforms.hairOffset = { value }; },
+    emission: (value, defines, uniforms) => { if (value === null) uniforms.hasEmission = { value: false }; },
     greenCut: (value, defines, uniforms) => { uniforms.gCutoff = { value }; },
     metallicBrightness: (value, defines, uniforms) => { uniforms.metallicBrightness = { value }; },
     useNormalAlpha: (value, defines, uniforms) => { uniforms.useNrmA = { value }; },
@@ -16,7 +19,7 @@ const translate = {
     starTiling: (value, defines, uniforms) => { uniforms.starTiling = { value }; },
 };
 // Read by the WebGPU workbench only. fx is handled with the rest of Denia's star effects in ApplyMats.js.
-const workbenchOnly = new Set(["fx", "flatNormal", "shadowGrade"]);
+const workbenchOnly = new Set(["fx", "ftm", "flatNormal", "shadowGrade"]);
 
 /** Apply the rules of a model (and of its texture-only skin) to one part. */
 export function applyMaterialRules(model, skin, label, defines, uniforms) {

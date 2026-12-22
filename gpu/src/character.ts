@@ -113,6 +113,8 @@ export async function loadCharacter(profile: Profile, targets: Targets, u: Unifo
             if (dt) mixer.update(dt);
             props?.update(dt);
             root.updateMatrixWorld(true);
+            u.headRight.value.setFromMatrixColumn(head.matrixWorld, "xyz".indexOf(profile.headAxis)).normalize();
+            u.headForward.value.setFromMatrixColumn(head.matrixWorld, "xyz".indexOf(profile.forward)).normalize();
             head.worldToLocal(direction.copy(camera)).normalize();
             // Matches the WebGL viewer: fade out when the head turns away or the camera looks from above.
             return MathUtils.smoothstep(direction[profile.forward], 0.24, 0.85) *

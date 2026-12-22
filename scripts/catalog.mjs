@@ -6,7 +6,7 @@ import { props } from "../src/config/props.js";
 import { butterflyLayer, GRADE } from "../src/config/butterfly.js";
 
 const folder = "assets/models/textures";
-const body = new Set(["Up", "Down", "Cloth", "Body", "Alpha", "Taiyangguan"]);
+const body = new Set(["Up", "Down", "Cloth", "Body", "Alpha", "Item", "Taiyangguan"]);
 const noOutline = new Set(["Eye", "Fur", "Alpha", "Tacet", "Fx"]);
 
 function rgb(c) {
@@ -14,7 +14,7 @@ function rgb(c) {
 }
 
 const ruleKeys = new Set(["kind", "greenCut", "metallicBrightness", "useNormalAlpha", "subsurface", "skin",
-    "uvSet", "starTiling", "flatNormal", "shadowGrade"]);
+    "uvSet", "starTiling", "offset", "emission", "ftm", "tiltedHair", "flatNormal", "shadowGrade"]);
 
 function applyRules(mat, rules, label) {
     for (const [key, value] of Object.entries(rules)) {
@@ -44,11 +44,12 @@ export function createCatalog() {
         const mi = prefix.replace("T_", "MI_");
         const { Scalars: s = {}, Colors: c = {}, Switches: switches = {}, Textures: paths = {} } = data(mi + label + ".json");
         const { Scalars: line = {}, Colors: ink = {}, Switches: flags = {} } = data(mi + part + "_OL.json");
-        const kind = body.has(part) ? "body" : ["Bangs", "Hair"].includes(part) ? "hair" :
-            ["Face", "Eye", "Fur", "Fx", "Tacet"].includes(part) ? part.toLowerCase() : "other";
+        const rules = rulesFor(id, skin?.folder, label);
+        const kind = rules.kind ?? (body.has(part) ? "body" : ["Bangs", "Hair"].includes(part) ? "hair" :
+            ["Face", "Eye", "Fur", "Fx", "Tacet"].includes(part) ? part.toLowerCase() : "other");
         const matcapPath = paths.MatCapTex?.ObjectPath?.split("Texture/").pop().replace(/\.1$/, ".png");
-        const color = rgb(ink.OutlineColor);
         const tint = rgb(ink.OutlineColorTint);
+        const color = flags.UseMainTex ? tint : rgb(ink.OutlineColor) ?? tint;
         const mat = {
             part, kind, label, hidden: hiddenParts.has(label),
             base: part === "Fur" ? required("T_Fur_M.png") : skin?.parts.includes(part)
@@ -60,7 +61,7 @@ export function createCatalog() {
             outline: noOutline.has(part) ? undefined : {
                 width: line.OutlineWidth || 0, min: line.MinWidth ?? 0,
                 tint: !!flags.UseMainTex,
-                color: flags.UseMainTex || !color?.some(x => x > 0) ? tint : color,
+                color: color?.some(x => x > 0) ? color : undefined,
                 mask: char.isMmd && part === "Face" ? optional("Face/Face_OutlineMask.png") : optional(tex + "_OutlineMask.png"),
                 weight: char.isMmd ? (mmdOutlineWeights[part] ?? 0.25) : part === "Taiyangguan" ? 0.298 : undefined,
                 blend: part === "Bangs" ? char.bangsOutlineColorsBlend : 0.5,
@@ -68,6 +69,8 @@ export function createCatalog() {
             },
         };
         if (kind === "body") {
+            if (mat.useAlphaMask)
+                mat.solidShadow = [s.SolidShadowProcess ?? 0.5, s.SolidShadowWidth ?? 0.8, s.SolidShadowStrength ?? 1];
             mat.normal = optional(tex + "_N.png");
             mat.ftm = optional(tex + "_FTM.png");
             mat.idMap = optional(tex + "_ID.png");
@@ -78,6 +81,7 @@ export function createCatalog() {
             mat.skin = rgb(c.SkinSubsurfaceColor);
         }
         if (kind === "face") {
+            mat.earMask = required("Face/Face_EarMask.png");
             mat.sdf = required("Face/T_FemaleMFace_SDF.png");
             mat.width = Math.max(s.SDFSmoothness ?? 0.025, s.ShadowWidth ?? 0.025);
             mat.faceMask = required(tex + "_HET.png", "Face/Face_HET.png");
@@ -114,8 +118,7 @@ export function createCatalog() {
             }
         }
         if (kind === "tacet") mat.uvSet = 4;
-        // Texture-only skins inherit the model's rules; a skin entry can refine them.
-        const rules = rulesFor(id, skin?.folder, label);
+        if (kind === "heart") mat.heartMap = required(prefix + "Heart_ID.png");
         if (rules.fx) mat.fx = required(tex + "_FX.png");
         mat.milkMask = optional(tex + "_MilkwayMask.png");
         if (mat.milkMask || mat.fx || kind === "fx") {
@@ -162,5 +165,10 @@ export function createCatalog() {
             };
         }
     }
-    return { models, palettes: config.PALETTES, fov: config.FOV };
+    const palettes = config.PALETTES.map(p => ({
+        lightTint: p.lightTint.value.toArray(), shadowTint: p.shadowTint.value.toArray(),
+        rimTint: p.rimTint.value.toArray(), ambientTint: p.ambientTint.value.toArray(),
+        midTint: p.middleTint.value.toArray(),
+    }));
+    return { models, palettes, fov: config.FOV };
 }

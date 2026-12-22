@@ -4,7 +4,7 @@ import { updatePalette } from "./helpers/helpers.js";
 import { updateDepthUniforms } from "./helpers/depth-passes.js";
 import { updateEyeOverlay } from "./helpers/see-through-bangs.js";
 import { seekProps, updateProps } from "./helpers/prop-system.js";
-import { updateTimeUniforms } from "./utils/three-utils.js";
+import { updateHeadUniforms, updateTimeUniforms } from "./utils/three-utils.js";
 
 // Deterministic frames for tests/compare.mjs. Enabled with ?capture, never in normal use.
 // The light angle follows the WebGPU workbench: 0° lights the model from the camera side,
@@ -45,6 +45,7 @@ export function installCapture(viewer) {
 
         v.scene.updateMatrixWorld(true);
         v.mesh.skeleton.update();
+        updateHeadUniforms(v);
         updateDepthUniforms(v.charOrOutfit, v.mesh, v.composer.readBuffer, v.cam, v.skin.folder,
             v.renderTargetLookup, {
                 "": v.depthTarget, bangs: v.bangsDepthTarget,

@@ -117,7 +117,7 @@ h2 { font-weight: 650; letter-spacing: 0.25px; font-size: 15px; line-height: 22p
 .text-button:hover { color: var(--accent); }
 .text-button svg { width: 14px; }
 .portraits, .palettes { display: grid; margin: 0 2px; }
-.portraits { grid-template-columns: repeat(5, 1fr); gap: 11px; }
+.portraits { grid-template-columns: repeat(6, 1fr); gap: 8px; }
 .portraits button {
     overflow: hidden;
     aspect-ratio: 1;
@@ -127,10 +127,11 @@ h2 { font-weight: 650; letter-spacing: 0.25px; font-size: 15px; line-height: 22p
     background: #f8e7f1;
     outline-offset: 2px;
 }
-.portraits button:nth-child(2) { background: #e0e7ff; }
-.portraits button:nth-child(3) { background: #f3e6dd; }
-.portraits button:nth-child(4) { background: #e8e3f6; }
-.portraits button:nth-child(5) { background: #d9edf9; }
+.portraits button:nth-child(2) { background: #fce2ed; }
+.portraits button:nth-child(3) { background: #e0e7ff; }
+.portraits button:nth-child(4) { background: #f3e6dd; }
+.portraits button:nth-child(5) { background: #e8e3f6; }
+.portraits button:nth-child(6) { background: #d9edf9; }
 .portraits img { position: absolute; width: 102%; height: 102%; object-fit: cover; top: 1%; left: 0; transition: transform 160ms; }
 .portraits button:hover img { transform: scale(1.09); }
 .portraits button[aria-pressed=true], .palettes button[aria-pressed=true] .sky { outline: 2px solid var(--accent); }
@@ -199,7 +200,7 @@ footer svg { width: 15px; }
     #studio { grid-template-columns: 1fr; grid-template-rows: 56% minmax(0,1fr); }
     #inspector { border-top: 1px solid var(--line); border-left: none; }
     #inspector section { padding: 18px 0; }
-    .portraits { grid-template-columns: repeat(5, minmax(0, 53px)); justify-content: space-between; }
+    .portraits { grid-template-columns: repeat(6, minmax(0, 53px)); justify-content: space-between; }
     .identity { top: 15px; left: 15px; }
     h1 { font-size: 20px; }
     .view-options { top: 11px; right: 11px; }

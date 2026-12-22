@@ -11,6 +11,7 @@ Keep the WebGL viewer at `/` available for comparison.
 | Iris parallax and eyebrow overlay | `gpu/shaders/eyes.wgsl` |
 | Hair bands and noise | `gpu/shaders/hair.wgsl` and `gpu/src/materials/hair.ts` |
 | Skin, metal and fabric | `gpu/shaders/body.wgsl` and `gpu/src/materials/parts.ts` |
+| Heart parallax and glass | `gpu/shaders/heart.wgsl` and `gpu/src/materials.ts` |
 | Star layers | `gpu/shaders/special.wgsl` and `gpu/src/materials/parts.ts` |
 | Depth, rim, outlines and surface lighting | `gpu/shaders/{depth,outline,lighting}.wgsl` and `gpu/src/materials/common.ts` |
 | Bloom and effect props | `gpu/shaders/bloom.wgsl`, `gpu/src/post.ts`, `gpu/shaders/fx.wgsl` and `gpu/src/props.ts` |

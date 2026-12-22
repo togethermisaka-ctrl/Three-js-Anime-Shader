@@ -11,15 +11,14 @@ import { GRADE } from "../config/butterfly.js";
 const PROPS_PATH = `${cfg.MODELS_PATH}props/`;
 const _activeProps = [];
 const meshCache = {};
-const _mixers = [];
+const _mixers = new WeakMap();
 const _clipCache = {};
 
-async function attachProps(charOrOutfit, fbxLoader, charMesh, scale, useThreeMat, scene) {
+async function attachProps(charOrOutfit, fbxLoader, charMesh, scale, scene) {
     const props = propsCfg[charOrOutfit];
     if (!props) return;
 
     _activeProps.length = 0;
-    _mixers.length = 0;
 
     for (const prop of props) {
         const key = `${charOrOutfit}${prop.name}`;
@@ -60,19 +59,19 @@ async function attachProps(charOrOutfit, fbxLoader, charMesh, scale, useThreeMat
         playClip(mixer, clip);
 
         if (!_clipCache[anim]) _clipCache[anim] = clip;
-        _mixers.push(mixer);
+        _mixers.set(mesh, mixer);
     }
-
-    setPropsVisibility(!useThreeMat);
 }
 
 function updateProps(delta, t) {
-    for (const mixer of _mixers) mixer.update(delta);
-    for (const prop of _activeProps) updateTimeUniforms(t, prop.material);
+    for (const prop of _activeProps) {
+        _mixers.get(prop)?.update(delta);
+        updateTimeUniforms(t, prop.material);
+    }
 }
 
 // Deterministic captures (src/capture.js): every prop clip at the same time.
-const seekProps = t => _mixers.forEach(mixer => mixer.setTime(t));
+const seekProps = t => _activeProps.forEach(prop => _mixers.get(prop)?.setTime(t));
 
 const setPropsVisibility = visible => _activeProps.forEach(prop => prop.visible = visible);
 

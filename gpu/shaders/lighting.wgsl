@@ -8,10 +8,10 @@ export fn diffuseBand(nl: f32, occlusion: f32) -> f32 {
 export fn shadeSurface(
     rgb: vec3f, n: vec3f, v: vec3f, l: vec3f, direct: f32, rim: f32,
     lightTint: vec3f, shadowTint: vec3f, ambientTint: vec3f, rimTint: vec3f,
-    strength: f32, invRough: f32, metal: f32, cap: vec4f, brightness: f32
+    invRough: f32, metal: f32, cap: vec4f, brightness: f32
 ) -> vec3f {
-    let lit = 0.4 * chroma(lightTint, strength);
-    let unlit = chroma(shadowTint, strength);
+    let lit = 0.4 * lightTint;
+    let unlit = shadowTint;
     let shadow = 1.0 - direct - min(rim, 1.0);
     let halfVec = l + v;
     let nh = clamp(dot(n, halfVec) * inverseSqrt(max(dot(halfVec, halfVec), 1e-6)), 0.0, 1.0);
@@ -24,7 +24,7 @@ export fn shadeSurface(
     let f0 = mix(vec3f(0.04), albedo, metal);
     let fresnel = f0 + (1.0 - f0) * pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 5.0);
     let highlight = lit * mix(spec, metallicSpec, metal) * fresnel;
-    let irradiance = lit * direct + highlight + rim * 0.4 * chroma(rimTint, strength) + chroma(ambientTint, strength);
+    let irradiance = lit * direct + highlight + rim * 0.4 * rimTint + ambientTint;
     return max(vec3f(0.0), albedo * irradiance * mix(vec3f(1.0), unlit, shadow));
 }
 

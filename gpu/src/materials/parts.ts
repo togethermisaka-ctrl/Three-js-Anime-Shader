@@ -1,5 +1,5 @@
 import type { Node } from "three/webgpu";
-import { float, mix, screenUV, texture, uv, vec2, vec3 } from "three/tsl";
+import { dot, float, mix, screenUV, texture, uv, vec2, vec3 } from "three/tsl";
 import { body, depth, eyes, face, special } from "../bindings";
 import type { MaterialSpec, Profile } from "../catalog";
 import type { Textures } from "../textures";
@@ -29,18 +29,20 @@ export interface SurfaceTerms {
 }
 
 export function faceSurface({ spec, maps, u, targets, n }: PartInputs, base: SurfaceTerms): SurfaceTerms {
-    if (!spec.sdf || !spec.faceMask) return base;
-    const coords = face.faceCoords({ st: uv(), n, l: u.light });
-    const sdf = texture(maps.get(spec.sdf), coords).r;
+    if (!spec.sdf || !spec.faceMask || !spec.earMask) return base;
+    const side = dot(u.headRight, u.light);
+    const coords = face.faceCoords({ st: uv(), side });
+    const sdf = texture(maps.get(spec.sdf), coords).ra;
+    const lit = face.faceShade({ sdf, side, forward: dot(u.headForward, u.light), width: spec.width ?? 0.025 });
     const visibility = mix(1, depth.bangsVisibility({
         depthMap: texture(targets.bangs.texture), st: screenUV, depth: viewDepth,
         n, l: u.light, mask: texture(maps.get(spec.faceMask), uv()).r,
     }), u.shadows);
-    const unshadowed = base.direct.mul(face.faceShade({ sdf, n, l: u.light, width: spec.width ?? 0.025 }));
+    const unshadowed = mix(lit, base.direct, texture(maps.get(spec.earMask), uv()).r);
     return { ...base, direct: unshadowed.mul(visibility), shadow: { visibility, unshadowed } };
 }
 
-export function bodySurface({ spec, maps, u, n, nl, packed }: PartInputs, base: SurfaceTerms): SurfaceTerms {
+export function bodySurface({ spec, maps, u, n, nl, ao, packed }: PartInputs, base: SurfaceTerms): SurfaceTerms {
     let { metal, cap, albedo } = base;
     const ftm = spec.ftm ? texture(maps.get(spec.ftm), uv()).g : float(0);
     if (spec.normal && spec.matcap) {
@@ -56,7 +58,10 @@ export function bodySurface({ spec, maps, u, n, nl, packed }: PartInputs, base: 
             skinTint: spec.skin ? vec3(...spec.skin) : black,
         });
     }
-    return { ...base, metal, cap, albedo };
+    const direct = spec.solidShadow
+        ? base.direct.mul(body.solidShadow({ alpha: ao, ramp: vec3(...spec.solidShadow) }))
+        : base.direct;
+    return { ...base, direct, metal, cap, albedo };
 }
 
 export function eyeOverlay({ spec, maps }: PartInputs, st: Node<"vec2">, rgb: RGBNode) {

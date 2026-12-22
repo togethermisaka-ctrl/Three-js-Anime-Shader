@@ -7,6 +7,7 @@ import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { CopyShader } from "three/addons/shaders/CopyShader.js";
 
 import { config as cfg } from "../config/config.js";
+import { customToggleLayers } from "./toggle-layers.js";
 import { attachProps, setPropsVisibility } from "./prop-system.js";
 import { mergeVertices } from "../three/BufferGeometryUtils.js";
 import { createProxyGeometry, cloneWithRenderTargets, loadTex } from "../utils/three-utils.js";
@@ -14,8 +15,14 @@ import { chars } from "../config/chars.js";
 import { NO_OUTLINES } from "./outlines.js";
 import { syncEyeDirLight, syncEyeAmbientLight } from "./see-through-bangs.js";
 
+function syncPropVisibility({ charOrOutfit, useThreeMat }) {
+    const layers = customToggleLayers[charOrOutfit];
+    setPropsVisibility(!useThreeMat && (layers?.propsVisible?.() ?? true));
+}
+
 async function onModelReady(instance) {
-    await attachProps(instance.charOrOutfit, instance.fbxLoader, instance.mesh, instance.activeChar.scale, instance.useThreeMat, instance.scene);
+    await attachProps(instance.charOrOutfit, instance.fbxLoader, instance.mesh, instance.activeChar.scale, instance.scene);
+    syncPropVisibility(instance);
 
     instance.mesh.visible = true;
     instance.outlineMesh.visible = instance.eyeOverlayMesh.visible = !instance.useThreeMat;
@@ -105,6 +112,16 @@ const playVoiceline = (() => {
     };
 })();
 
+function setColorGrading(mats, enable) {
+    for (const mat of mats) {
+        if (!mat.uniforms?.enableColorGrading) continue;
+        mat.uniforms.enableColorGrading.value = enable;
+
+        if (mat.uniforms.enableFxColorGrading)
+            mat.uniforms.enableFxColorGrading.value = enable;
+    }
+}
+
 async function _switchTextures(instance, skin, cacheKeys, loadingEl, loadingCls) {
     const { folder, texPrefix, parts: newParts } = skin;
     instance.skin = { folder, texPrefix };
@@ -173,8 +190,7 @@ async function switchMat(instance) {
     const { useThreeMat, dirLight, ambientLight, outlineMesh, eyeOverlayMesh, inf, dict } = instance;
     document.body.classList.toggle("use-three-mat");
 
-    // This could reveal props that customToggleLayers[charOrOutfit]() hides, but I'm keeping it for fun
-    setPropsVisibility(!useThreeMat); 
+    syncPropVisibility(instance);
 
     if (useThreeMat) {
         dirLight.intensity = ambientLight.intensity = 1.0;
@@ -203,15 +219,6 @@ async function switchMat(instance) {
 function updatePalette(palette, meshMats, outlineMats, eyeOverlayMats) {
     if (!meshMats[0].uniforms) return;
 
-    palette = {
-        lightTint: { value: new THREE.Color(palette.lightTint) },
-        rimTint: { value: new THREE.Color(palette.rimTint) },
-        ambientTint: { value: new THREE.Color(palette.ambientTint) },
-        shadowTint: { value: new THREE.Color(palette.shadowTint) },
-        tintStrength: { value: palette.tintStrength },
-        isWarmPalette: { value: !palette.isCool }
-    };
-
     for (const i in meshMats) {
         Object.assign(meshMats[i].uniforms, palette);
         if (outlineMats[i]?.uniforms) Object.assign(outlineMats[i].uniforms, palette);
@@ -221,5 +228,5 @@ function updatePalette(palette, meshMats, outlineMats, eyeOverlayMats) {
 
 export {
     onModelReady, postprocessing, afterModelVisible,
-    playVoiceline, handleTextureOnlyOutfits, switchMat, updatePalette
+    playVoiceline, setColorGrading, handleTextureOnlyOutfits, switchMat, updatePalette
 };

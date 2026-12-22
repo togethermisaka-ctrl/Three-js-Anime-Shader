@@ -1,4 +1,4 @@
-import { Color, Vector3 } from "three/webgpu";
+import { Vector3 } from "three/webgpu";
 import { uniform } from "three/tsl";
 import { catalog } from "./catalog";
 import { defaults, type Settings } from "./settings";
@@ -11,7 +11,8 @@ export function createUniforms() {
         ambientTint: uniform(new Vector3()),
         rimTint: uniform(new Vector3()),
         midTint: uniform(new Vector3()),
-        strength: uniform(1),
+        headRight: uniform(new Vector3()),
+        headForward: uniform(new Vector3()),
         exposure: uniform(0.5),
         saturation: uniform(1),
         pitch: uniform(0),
@@ -26,16 +27,10 @@ export function createUniforms() {
         /** Depth at which outlines have their base width (half the reference camera's depth of the model origin, as in WebGL). */
         outlineBaseline: uniform(50),
     };
-    const color = new Color();
     function sync(settings: Settings) {
         const p = catalog.palettes[settings.palette];
-        for (const name of ["lightTint", "shadowTint", "ambientTint", "rimTint"] as const) {
-            color.setHex(p[name]);
-            values[name].value.set(color.r, color.g, color.b);
-        }
-        if (p.isCool) values.midTint.value.setScalar(1);
-        else values.midTint.value.lerpVectors(values.lightTint.value, values.shadowTint.value, 0.5);
-        values.strength.value = p.tintStrength;
+        for (const name of ["lightTint", "shadowTint", "ambientTint", "rimTint", "midTint"] as const)
+            values[name].value.fromArray(p[name]);
         values.mode.value = settings.mode;
         values.shadows.value = Number(settings.shadows);
         values.exposure.value = settings.exposure;

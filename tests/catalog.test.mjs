@@ -4,7 +4,7 @@ import test from "node:test";
 import { createCatalog } from "../scripts/catalog.mjs";
 import { materialRules } from "../src/config/materials.js";
 
-const { models } = createCatalog();
+const { models, palettes } = createCatalog();
 const find = (id, label) => models[id].materials.find(m => m.label === label);
 
 test("character rules are data: no model ids are special-cased in the catalog builder", async () => {
@@ -25,6 +25,35 @@ test("rules apply per part and texture-only skins inherit their model's rules", 
     assert.ok(find("Galbrena", "Cloth").subsurface, "Only Up and Down drop subsurface colours");
     assert.equal(find("Augusta", "Tacet").uvSet, 4);
     assert.deepEqual(find("Shorekeeper", "Bangs").shadowGrade, [0.8, 1.4]);
+});
+
+test("Aemeath uses the heart depth map and the non-emissive accessory material", () => {
+    const heart = find("Aemeath", "Fx");
+    assert.equal(heart.kind, "heart");
+    assert.match(heart.heartMap, /Heart_ID\.png$/);
+    assert.equal(heart.sparkle, undefined);
+    assert.equal(find("Denia_2", "Fx").kind, "fx");
+    assert.deepEqual(find("Aemeath", "Bangs").offset, [0.17619, 0.869602, 1.623412]);
+    for (const part of ["Up", "Down", "Item"]) {
+        const m = find("Aemeath", part);
+        assert.equal(m.kind, "body");
+        assert.equal(m.useNormalAlpha, false);
+        assert.equal(m.ftm, undefined);
+        assert.equal(m.solidShadow.length, 3);
+    }
+    assert.equal(find("Aemeath", "Item").emission, undefined);
+});
+
+test("face masks and linear palette colors survive catalog serialization", () => {
+    for (const id of Object.keys(models)) assert.equal(find(id, "Face").earMask, "Face/Face_EarMask.png");
+    for (const p of JSON.parse(JSON.stringify(palettes))) {
+        for (const key of ["lightTint", "shadowTint", "midTint", "rimTint", "ambientTint"]) {
+            assert.equal(p[key].length, 3);
+            assert.ok(p[key].every(Number.isFinite));
+        }
+        for (let i = 0; i < 3; i++)
+            assert.ok(Math.abs(p.midTint[i] - (p.lightTint[i] + p.shadowTint[i]) / 2) < 1e-6);
+    }
 });
 
 test("star layers only appear where the WebGL viewer enables them", () => {

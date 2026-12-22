@@ -1,6 +1,6 @@
 import vertexShader from "../shaders/vertexShader.glsl?raw";
 import fragmentShader from "../shaders/fragmentShader.glsl?raw";
-import blackHole from "../shaders/blackHole.glsl?raw";
+import aemeathFx from "../shaders/aemeath_fx.glsl?raw";
 import * as THREE from "three";
 import { config } from "./config/config.js";
 import { chars } from "./config/chars.js";
@@ -11,6 +11,7 @@ import {
     loadOrComputeTangents,
     onWindowResize,
     updateTimeUniforms,
+    updateHeadUniforms,
     isFacingCam,
 } from "./utils/three-utils.js";
 import { ApplyMats } from "./helpers/ApplyMats.js";
@@ -22,6 +23,7 @@ import {
     handleTextureOnlyOutfits,
     switchMat,
     playVoiceline,
+    setColorGrading,
 } from "./helpers/helpers.js";
 import { setupDepthTarget, updateDepthUniforms } from "./helpers/depth-passes.js";
 import { setOutlineBaseDistance, createOutlineClone } from "./helpers/outlines.js";
@@ -274,7 +276,7 @@ export const viewer = {
             .join("");
         this.vertexShader = vertexShader;
         this.fragmentShader = defines + fragmentShader;
-        THREE.ShaderChunk.blackhole_fragment = blackHole;
+        THREE.ShaderChunk.aemeath_fx = aemeathFx;
         await this.setupModel();
         if (this.initialSkin) {
             await handleTextureOnlyOutfits(this, this.charOrOutfit, this.initialSkin, document.body, "switch-outfit-loading");
@@ -492,6 +494,7 @@ export const viewer = {
                     video.style.display = "none";
                     this.bloomPass.enabled = true;
                     this.ambientLight.intensity = 1;
+                    setColorGrading(this.mesh.material, true);
                     setPropsColorGrading(true);
                     video.srcObject = null;
                     video.pause();
@@ -514,7 +517,8 @@ export const viewer = {
                         video.play();
                         video.style.display = "block";
                         this.bloomPass.enabled = false;
-                        this.ambientLight.intensity = 2.4;
+                        this.ambientLight.intensity = 1;
+                        setColorGrading(this.mesh.material, false);
                         setPropsColorGrading(false);
                         requestVoice(true);
                     } catch (error) {
@@ -614,6 +618,7 @@ export const viewer = {
             updateTimeUniforms(elapsed, this.mesh.material);
             this.scene.updateMatrixWorld(true);
             this.mesh.skeleton.update();
+            updateHeadUniforms(this);
             if (!this.isSmthLoading) {
                 updateDepthUniforms(
                     this.charOrOutfit,

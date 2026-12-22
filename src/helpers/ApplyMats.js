@@ -35,6 +35,10 @@ export const ApplyMats = instance => {
                 case "Fur":
                     urls.push(`${cfg.TEXTURES_PATH}T_Fur_M.png`);
                     break;
+                case "Face":
+                    urls.push(cfg.TEXTURES_PATH + "Face/Face_EarMask.png");
+                    break;
+                case "Item":
                 case "Up":
                 case "Down":
                 case "Cloth":
@@ -91,20 +95,14 @@ export const ApplyMats = instance => {
         ]);
     }
 
-    function applyPaletteUniforms(palettes, paletteIndex, uniforms) {
-        if (paletteIndex === undefined) {
+    function applyPaletteUniforms(palettes, idx, uniforms) {
+        if (idx === undefined) {
             const hr = new Date().getHours();
-            paletteIndex = (hr > 6 && hr < 18) ? 2 : 3;
+            idx = (hr > 6 && hr < 18) ? 2 : 3;
         }
-        const palette = palettes[paletteIndex];
 
-        for (const tint of ["light", "rim", "ambient", "shadow"])
-            uniforms[`${tint}Tint`] = { value: new THREE.Color(palette[`${tint}Tint`]) };
-
-        uniforms.tintStrength = { value: palette.tintStrength };
-        uniforms.isWarmPalette = { value: !palette.isCool };
-
-        return paletteIndex;
+        Object.assign(uniforms, palettes[idx]);
+        return idx;
     };
 
     function setBandUniforms(uniforms, scalars) {
@@ -168,11 +166,15 @@ export const ApplyMats = instance => {
                 if (!uniforms.faceHet.value) uniforms.faceHet.value = await loadTex(`${texPrefix}Face_HET.png`);
 
                 if (!uniforms.eyebrowsHet.value)
-                    uniforms.eyebrowsHet.value = await loadTex(`${texPrefix}Face_EyebrowsHET${instance.activeChar.useOldEyebrowsHet ? "_0" : ""}.png`);
+                    uniforms.eyebrowsHet.value = await loadTex(`${texPrefix}Face_EyebrowsHET${instance.activeChar.useOldEyebrowsHet ? "_0" : ""}.png`, false);
 
                 uniforms.faceSdf = { value: await loadTex(`${texPrefix}T_FemaleMFace_SDF.png`, false) };
                 uniforms.faceShadowWidth = { value: Math.max(scalars.SDFSmoothness ?? 0.025, scalars.ShadowWidth ?? 0.025) };
 
+                uniforms.headForward = { value: new THREE.Vector3() };
+                uniforms.headRight = { value: new THREE.Vector3() };
+
+                uniforms.earMask = { value: await loadTex(`${texPrefix}Face_EarMask.png`, false) };
                 uniforms.outlineMask = { value: instance.activeChar.isMmd ? await loadTex(`${texPrefix}Face_OutlineMask.png`, false) : null };
 
                 break;
@@ -258,8 +260,7 @@ export const ApplyMats = instance => {
 
                 break;
             case "Fur":
-                // defines.USE_UV2 = true;
-                uniforms.isFur = { value: true };
+                defines.IS_FUR = true;
                 uniforms.base = { value: await loadTex(`${cfg.TEXTURES_PATH}T_Fur_M.png`) };
                 break;
             case "Tacet":
@@ -271,6 +272,7 @@ export const ApplyMats = instance => {
             case "Down":
             case "Cloth":
             case "Alpha":
+            case "Item":
             case "Body":
                 defines.IS_BODY = true;
 
@@ -305,6 +307,13 @@ export const ApplyMats = instance => {
 
                 uniforms.subsurfaceColor = { value: getColor(colors.SubsurfaceColor) }; // [0.863, 0.46, 0.358] // [0.72, 0.51, 0.46]
                 uniforms.skinSubsurfaceColor = { value: getColor(colors.SkinSubsurfaceColor) }; // [0.863, 0.46, 0.358] // [0.72, 0.51, 0.46]
+
+                uniforms.rampSolid = { value: [
+                    scalars.SolidShadow_RampPosition ?? 0.4,
+                    scalars.SolidShadowProcess ?? 0.5,
+                    scalars.SolidShadowWidth ?? 0.8
+                ]};
+                uniforms.rampSolidStrength = { value: scalars.SolidShadowStrength ?? 1.0 };
 
                 break;
         }
@@ -436,11 +445,13 @@ export const ApplyMats = instance => {
 
                 break;
             case "Aemeath":
-                switch (part) {
-                    case "Bangs":
-                        // defines.USE_TANGENT_BASIS = true;
-                        uniforms.hairOffset.value = [0.17619, 0.869602, 1.623412];
-                        break;
+                if (part === "Fx") {
+                    defines.IS_AEMEATH_FX = true;
+                    defines.USE_TANGENT_BASIS = true;
+                    uniforms.idMap = { value: await loadTex(texPrefix.replace(/Fx$/, "Heart_ID.png"), false) };
+                    uniforms.heartExposure = { value: 0.8 };
+                    uniforms.fxExposure = { value: 0.9 };
+                    uniforms.enableFxColorGrading = { value: true };
                 }
                 break;
         }
@@ -449,6 +460,9 @@ export const ApplyMats = instance => {
         uniforms.hasSkinSubsurfaceColor = { value: uniforms.skinSubsurfaceColor?.value.some(v => v > 0) };
 
         uniforms.hasOutlineMask = { value: !!uniforms.outlineMask?.value };
+
+        if (uniforms.disableMetallic.value)
+            uniforms.metallicMatCap.value = null;
     }
 
     async function applyUniformsBasedOnDefines(part, matData, defines, uniforms) {
@@ -540,17 +554,23 @@ export const ApplyMats = instance => {
         });
 
         if (defines.IS_BODY && part !== "Taiyangguan") {
-            mat.defines.USE_TANGENT_BASIS = true;
+            defines.USE_TANGENT_BASIS = true;
             mat.transparent = !uniforms.useMainTexA.value;
             return mat;
         }
 
         switch (part) {
+            case "Eye":
+                defines.USE_TANGENT_BASIS = true;
+                break;
             case "Fur":
                 mat.side = THREE.DoubleSide;
                 mat.depthWrite = false;
             case "Tacet":
                 mat.transparent = true;
+                break;
+            case "Fx":
+                if (defines.IS_AEMEATH_FX) mat.transparent = true;
                 break;
         }
 

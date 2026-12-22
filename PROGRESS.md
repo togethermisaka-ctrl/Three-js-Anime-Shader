@@ -4,6 +4,17 @@ The WebGL viewer (`/`) is the visual reference. The WebGPU workbench (`/gpu/`) i
 should match it and then go further. This file records what is done, how it was checked, and
 what is left. Newest work first.
 
+## 2026-12-22 · Aemeath and head-relative shadows
+
+- Merged upstream through `8e08359`. Open `/?char=Aemeath` or `/gpu/?char=Aemeath`
+  to compare the heart's parallax and glass highlights. Both renderers now use the
+  head axes and ear mask for face shadows, the body shadow ramp and precomputed palette colors.
+- The WebGL viewer restores the butterfly's visibility and animation when switching
+  back to Shorekeeper. Restoring a layer no longer advances its state or moves the butterfly.
+- Local Chrome on Apple Metal passed the browser suite and all ten profiles at 600 px,
+  light 22°, day palette and bloom on. Minimum silhouette IoU was 0.992 and maximum
+  mean difference was 3.69/255. Aemeath scored 0.996 and 1.23/255.
+
 ## 2026-12-19 · Review of the WebGPU branch
 
 - Split the single WGSL include into connected dependency groups. Only explicit entry
